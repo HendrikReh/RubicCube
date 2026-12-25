@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "RubicCube",
+  "project_id": "dadbe5b7-badb-407f-bf07-20e1e32dae53"
+}
