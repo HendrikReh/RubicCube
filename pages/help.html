@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help · RubicCube</title>
+  <meta name="description" content="Answers to common questions about RubicCube, and how to report a problem.">
+  <meta name="theme-color" content="#20182b">
+  <link rel="canonical" href="https://hendrikreh.github.io/RubicCube/help.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Help · RubicCube">
+  <meta property="og:description" content="Answers to common questions about RubicCube, and how to report a problem.">
+  <meta property="og:url" content="https://hendrikreh.github.io/RubicCube/help.html">
+  <meta property="og:image" content="https://hendrikreh.github.io/RubicCube/assets/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A mixed Rubik’s Cube with one layer turning, next to the name RubicCube.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap bar">
+    <a class="brand" href="./"><img src="assets/logo.png" alt="" width="40" height="40">RubicCube</a>
+    <nav aria-label="Main menu">
+      <a href="guide.html">Guide</a>
+      <a href="help.html" aria-current="page">Help</a>
+      <a href="./#install">Build it</a>
+      <a class="outline" href="https://github.com/HendrikReh/RubicCube">GitHub</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap text">
+    <h1>Help</h1>
+    <p class="lead">Answers to common questions. The <a href="guide.html">guide</a> explains everything else.</p>
+
+    <h2>The cube does not react to my turns</h2>
+    <p>The computer is probably solving it. Press “Stop” or <kbd>Esc</kbd>, then the cube is yours again. While the cube is being mixed you also have to wait a moment.</p>
+
+    <h2>The cube swings back when I let go</h2>
+    <p>That happens while something is being explained, in Learn, in the Tutorial or with a hint. The instructions depend on how you hold the cube. When you play without a hint, the cube stays as you leave it.</p>
+
+    <h2>My time is not on the list</h2>
+    <p>A solve with a hint does not count, and neither does one the computer helped with. The list also has only ten places for each starting position. Pick the right position at the top of the Scores tab.</p>
+
+    <h2>The clock started without a turn</h2>
+    <p>Inspection is on, and its 15&nbsp;seconds were over. To switch it off, press “Inspection on” in the Play tab.</p>
+
+    <h2>I hear nothing</h2>
+    <p>Check whether the button at the bottom left of the panel says “Sound is on”, and whether the Mac itself is muted.</p>
+
+    <h2>I want to start again with empty scores</h2>
+    <p>Quit the app. In the Finder choose Go, Go to Folder, enter <code>~/Library/Application Support/RubicCube</code> and move <code>save.json</code> to the Trash. This also resets the settings and the finished chapters.</p>
+
+    <h2>Can I enter the colours of my own cube?</h2>
+    <p>No. But it works the other way round: do the turns at the top left on a real, solved cube, held with green in front and white on top. Then both cubes are in the same position.</p>
+
+    <h2>The build fails</h2>
+    <p>Update Rust with <code>brew upgrade rust</code> or <code>rustup update</code>. The app needs a recent version. If the linker is missing, install Apple’s tools with <code>xcode-select --install</code>.</p>
+
+    <h2>Can I give the app to a friend?</h2>
+    <p>You may, as long as it is not for commercial purposes. The easiest way is to send the link to this site, because the app is only signed for the Mac it was built on. Other Macs usually block it.</p>
+
+    <h2>What happens to my data?</h2>
+    <p>It stays on your Mac. The app does not use the internet, and this site uses no cookies and no tracking. The site is hosted by GitHub, which <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">records visitors’ IP addresses for security</a>.</p>
+
+    <h2>Something else is wrong, or you have an idea</h2>
+    <p>Write to <a href="https://github.com/HendrikReh/RubicCube/issues">github.com/HendrikReh/RubicCube/issues</a>. Please mention the version. It is in the app under “About”.</p>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Hendrik Reh</span>
+      <a href="guide.html">Guide</a>
+      <a href="help.html">Help</a>
+      <a href="https://github.com/HendrikReh/RubicCube">Code</a>
+      <a href="https://github.com/HendrikReh/RubicCube/blob/master/LICENSE">Licence</a>
+      <a href="https://github.com/HendrikReh">More projects</a>
+      <span class="legal">Rubik’s Cube is a trademark of its owner. This is a private project and has no connection to the makers of the cube.</span>
+    </div>
+  </footer>
+</body>
+</html>

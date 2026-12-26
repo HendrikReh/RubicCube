@@ -69,6 +69,10 @@ cargo run --release -p cube --example bench     # solver speed
 # Meshes, reflections and icon; sounds. The results are checked in.
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/build_assets.py
 python3 art/build_sounds.py
+
+# Screenshots and film for the website, results in pages/assets. Look at them
+# before committing: the cubes are random.
+art/build_screenshots.sh
 ```
 
 To check the app itself, drive it from a text file. It clicks, drags, types and
@@ -101,6 +105,9 @@ Bevy does not update then: scripts stall and screenshots are black.
     workspace `Cargo.toml`; `build.rs` adds the commit and the tool versions.
   - `lessons.rs` has the texts of Learn and of the first tutorial chapters.
 - `art`: scripts for Blender and for the sounds, output in `crates/app/assets`.
+- `pages`: the website with the user guide, plain HTML and CSS. A push to
+  `master` publishes it (`.github/workflows/pages.yml`). When a button, a key or
+  a rule in the app changes, `guide.html` and `help.html` have to change too.
 
 ## Conventions & Patterns
 

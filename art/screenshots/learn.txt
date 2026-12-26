@@ -1,7 +1,5 @@
 wait 4
 press "Tutorial"
-~
-shot tutorial.png
 press "4. White cross"
 ~
 until idle 20
@@ -10,7 +8,7 @@ obey 2
 until idle 10
 wait 1.0
 shot coach.png
-type u
+disobey
 wait 1
 shot mistake.png
 press "Stop"

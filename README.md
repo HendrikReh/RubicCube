@@ -4,6 +4,12 @@ A 3D Rubik's Cube for Macs with Apple silicon: play against the clock, let the
 computer solve it, or learn how to solve it yourself. Written in Rust with
 Bevy; the models, the studio lighting and the icon are made with Blender.
 
+**[Website](https://hendrikreh.github.io/RubicCube/)** ·
+**[Guide with pictures](https://hendrikreh.github.io/RubicCube/guide.html)** ·
+**[Help](https://hendrikreh.github.io/RubicCube/help.html)**
+
+[![The computer explains a step while it solves the cube layer by layer](pages/assets/layers.webp)](https://hendrikreh.github.io/RubicCube/)
+
 ## Run it
 
 ```bash
@@ -68,7 +74,9 @@ Scores and settings are in
   the two-phase solver after Herbert Kociemba, and the explained layer-by-layer
   method. `cargo run --release -p cube --example bench` measures the solver.
 - `crates/app` is the Bevy app.
-- `art` has the Blender and sound scripts and what they produce.
+- `art` has the Blender and sound scripts and what they produce, and the script
+  that takes the pictures for the website.
+- `pages` is the website. GitHub publishes it after every push to `master`.
 
 For Apple silicon in particular: everything is compiled for the M1 and later
 (`.cargo/config.toml`), the solver runs six searches in parallel with a priority

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guide · RubicCube</title>
+  <meta name="description" content="How to use RubicCube: turn the cube, set up a position, solve it against the clock, get hints, let the computer explain a solution and learn the method.">
+  <meta name="theme-color" content="#20182b">
+  <link rel="canonical" href="https://hendrikreh.github.io/RubicCube/guide.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Guide · RubicCube">
+  <meta property="og:description" content="How to use RubicCube: turn the cube, set up a position, solve it against the clock, get hints, let the computer explain a solution and learn the method.">
+  <meta property="og:url" content="https://hendrikreh.github.io/RubicCube/guide.html">
+  <meta property="og:image" content="https://hendrikreh.github.io/RubicCube/assets/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A mixed Rubik’s Cube with one layer turning, next to the name RubicCube.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap bar">
+    <a class="brand" href="./"><img src="assets/logo.png" alt="" width="40" height="40">RubicCube</a>
+    <nav aria-label="Main menu">
+      <a href="guide.html" aria-current="page">Guide</a>
+      <a href="help.html">Help</a>
+      <a href="./#install">Build it</a>
+      <a class="outline" href="https://github.com/HendrikReh/RubicCube">GitHub</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap guide">
+    <div class="top">
+      <h1>Guide</h1>
+      <p class="lead">Everything RubicCube can do, with pictures. New to the cube? Read the first two parts, then open the Tutorial tab in the app.</p>
+    </div>
+
+    <nav class="contents" aria-label="On this page">
+      <ol>
+        <li><a href="#window">The window</a></li>
+        <li><a href="#turning">Turning the cube</a></li>
+        <li><a href="#letters">What the letters mean</a></li>
+        <li><a href="#setup">Setting up a cube</a></li>
+        <li><a href="#clock">Solving against the clock</a></li>
+        <li><a href="#hints">Getting a hint</a></li>
+        <li><a href="#computer">Letting the computer solve</a></li>
+        <li><a href="#learn">Learn</a></li>
+        <li><a href="#tutorial">Tutorial</a></li>
+        <li><a href="#scores">Scores</a></li>
+        <li><a href="#settings">Sound, version, saved data</a></li>
+        <li><a href="#keys">All keys</a></li>
+      </ol>
+    </nav>
+
+    <div class="body">
+      <section id="window" aria-labelledby="window-title">
+        <h2 id="window-title">The window</h2>
+        <p>The cube is on the left and everything you can choose is on the right. To play a first round, press “Random cube”, wait until the cube has come to rest and make a turn. The clock starts by itself.</p>
+        <div class="map">
+          <a class="shot" style="margin-top:28px" href="assets/window.webp"><img src="assets/window.webp" alt="The app’s window during a solve, with the numbers one to eight marking its parts" width="1280" height="820"></a>
+          <span class="pin" style="left:34%;top:5.6%" aria-hidden="true">1</span><span class="pin" style="left:9%;top:44%" aria-hidden="true">2</span><span class="pin" style="left:20%;top:90%" aria-hidden="true">3</span><span class="pin" style="left:67.2%;top:4.2%" aria-hidden="true">4</span><span class="pin" style="left:67.2%;top:22%" aria-hidden="true">5</span><span class="pin" style="left:67.2%;top:69%" aria-hidden="true">6</span><span class="pin" style="left:67.2%;top:83%" aria-hidden="true">7</span><span class="pin" style="left:67.2%;top:96%" aria-hidden="true">8</span>
+        </div>
+        <ol class="legend">
+          <li><strong>Starting position.</strong> Its name, and the turns that lead to it from a solved cube.</li>
+          <li><strong>The cube.</strong> Drag a tile to turn its layer.</li>
+          <li><strong>The clock.</strong> Your time, the number of moves and what is going on.</li>
+          <li><strong>Tabs.</strong> Play, Learn, Tutorial and Scores.</li>
+          <li><strong>Set up a cube.</strong> A random one or one of twelve patterns.</li>
+          <li><strong>Solve it yourself.</strong> Ask for a hint, undo a turn, or switch the inspection time on and off.</li>
+          <li><strong>Let the computer solve it.</strong> Two ways, three speeds.</li>
+          <li><strong>Always there.</strong> Sound, About, and a button that brings back the solved cube.</li>
+        </ol>
+      </section>
+
+      <section id="turning" aria-labelledby="turning-title">
+        <h2 id="turning-title">Turning the cube</h2>
+        <div class="pair">
+          <figure>
+            <div class="square"><img src="assets/drag.webp" alt="The top layer halfway through a turn, following the pointer" width="640" height="640" loading="lazy"><svg class="arrow" viewBox="0 0 100 100" aria-hidden="true"><path class="under" d="M27 46.5 L60 51 M55.7 52.7 L60 51 L56.4 48.2"/><path class="over" d="M27 46.5 L60 51 M55.7 52.7 L60 51 L56.4 48.2"/></svg></div>
+            <figcaption><strong>Drag a tile</strong> and its layer follows the pointer. When you let go, it clicks into the nearest position.</figcaption>
+          </figure>
+          <figure>
+            <div class="square"><img src="assets/look.webp" alt="The whole cube seen from the left and below" width="640" height="640" loading="lazy"><svg class="arrow" viewBox="0 0 100 100" aria-hidden="true"><path class="under" d="M14 93 Q30 95 46 90 M43.0 93.5 L46 90 L41.5 89.1"/><path class="over" d="M14 93 Q30 95 46 90 M43.0 93.5 L46 90 L41.5 89.1"/></svg></div>
+            <figcaption><strong>Drag the background</strong> to look at the cube from another side. Scroll to come closer or move away.</figcaption>
+          </figure>
+        </div>
+        <p>You can also type the turns. Every side has a letter, and the next part shows them all.</p>
+        <p>Took a wrong turn? Press “Undo”, <kbd>Delete</kbd> or <kbd>⌘ Z</kbd>.</p>
+      </section>
+
+      <section id="letters" aria-labelledby="letters-title">
+        <h2 id="letters-title">What the letters mean</h2>
+        <p>People write down turns with six letters. The app uses them everywhere, and they are also the keys you press. A letter means a quarter turn clockwise, as if you were looking straight at that side.</p>
+        <ul class="sides">
+            <li><figure><img src="assets/turn-r.webp" alt="The right side is turning" width="560" height="560" loading="lazy"><svg class="arrow" viewBox="0 0 100 100" aria-hidden="true"><path class="under" d="M49 84 L58 38 M60.1 44.1 L58 38 L53.7 42.9"/><path class="over" d="M49 84 L58 38 M60.1 44.1 L58 38 L53.7 42.9"/></svg></figure><p><kbd>R</kbd> The right side. Its front goes up.</p></li>
+            <li><figure><img src="assets/turn-l.webp" alt="The left side is turning" width="560" height="560" loading="lazy"><svg class="arrow" viewBox="0 0 100 100" aria-hidden="true"><path class="under" d="M9 36 C5 52 9 66 17 78 M11.2 75.2 L17 78 L16.5 71.5"/><path class="over" d="M9 36 C5 52 9 66 17 78 M11.2 75.2 L17 78 L16.5 71.5"/></svg></figure><p><kbd>L</kbd> The left side. Its front comes down.</p></li>
+            <li><figure><img src="assets/turn-u.webp" alt="The upper side is turning" width="560" height="560" loading="lazy"><svg class="arrow" viewBox="0 0 100 100" aria-hidden="true"><path class="under" d="M88 40 L52 53 Q45 55 39 50 L20 38 M26.5 38.2 L20 38 L23.1 43.7"/><path class="over" d="M88 40 L52 53 Q45 55 39 50 L20 38 M26.5 38.2 L20 38 L23.1 43.7"/></svg></figure><p><kbd>U</kbd> The upper side. Its front goes left.</p></li>
+            <li><figure><img src="assets/turn-d.webp" alt="The lower side is turning" width="560" height="560" loading="lazy"><svg class="arrow" viewBox="0 0 100 100" aria-hidden="true"><path class="under" d="M19 79 L66 88 M59.9 90.1 L66 88 L61.1 83.7"/><path class="over" d="M19 79 L66 88 M59.9 90.1 L66 88 L61.1 83.7"/></svg></figure><p><kbd>D</kbd> The lower side. Its front goes right.</p></li>
+            <li><figure><img src="assets/turn-f.webp" alt="The front, facing you on the left is turning" width="560" height="560" loading="lazy"><svg class="arrow" viewBox="0 0 100 100" aria-hidden="true"><path class="under" d="M17 60 A18 17 0 1 1 41 75 M45.2 70.0 L41 75 L47.4 76.1"/><path class="over" d="M17 60 A18 17 0 1 1 41 75 M45.2 70.0 L41 75 L47.4 76.1"/></svg></figure><p><kbd>F</kbd> The front, facing you on the left. It turns like a clock.</p></li>
+            <li><figure><img src="assets/turn-b.webp" alt="The back is turning" width="560" height="560" loading="lazy"><svg class="arrow" viewBox="0 0 100 100" aria-hidden="true"><path class="under" d="M96 62 C99 38 93 18 72 12 M78.3 10.4 L72 12 L76.5 16.7"/><path class="over" d="M96 62 C99 38 93 18 72 12 M78.3 10.4 L72 12 L76.5 16.7"/></svg></figure><p><kbd>B</kbd> The back. Its top goes left.</p></li>
+        </ul>
+        <table>
+          <thead><tr><th scope="col">You read</th><th scope="col">You do</th></tr></thead>
+          <tbody>
+            <tr><td><strong>R</strong></td><td>a quarter turn clockwise: <kbd>R</kbd></td></tr>
+            <tr><td><strong>R'</strong></td><td>the same turn the other way: <kbd>Shift</kbd> <kbd>R</kbd></td></tr>
+            <tr><td><strong>R2</strong></td><td>a half turn: <kbd>R</kbd> twice</td></tr>
+            <tr><td><strong>M</strong>, <strong>E</strong>, <strong>S</strong></td><td>a layer in the middle, turning like L, D and F</td></tr>
+            <tr><td><strong>x</strong>, <strong>y</strong>, <strong>z</strong></td><td>the whole cube, turning like R, U and F</td></tr>
+          </tbody>
+        </table>
+        <p>While you play, the letters follow your view. If you drag the cube around to look at another side, R is still the side you see on the right.</p>
+      </section>
+
+      <section id="setup" aria-labelledby="setup-title">
+        <h2 id="setup-title">Setting up a cube</h2>
+        <p>“Random cube” (or <kbd>N</kbd>) mixes the cube. Every possible position is equally likely, as at a competition. The twelve patterns below it are always the same, so you can practise one and compare your times. The <a href="./#patterns">front page</a> shows them all.</p>
+        <p>The turns that lead to the position are at the top left. You can do them on a real cube, held with green in front and white on top, and solve both side by side.</p>
+      </section>
+
+      <section id="clock" aria-labelledby="clock-title">
+        <h2 id="clock-title">Solving against the clock</h2>
+        <p>The clock starts with your first turn and stops when the cube is solved. Turning the whole cube does not count as a move.</p>
+        <p>At competitions you may study the cube for 15&nbsp;seconds first. To play that way, press “Inspection off” so that it says “Inspection on”. The clock then counts down, ticks during the last three seconds and starts at zero, even if you have not made a turn.</p>
+        <figure><a class="shot" href="assets/inspection.webp"><img src="assets/inspection.webp" alt="A mixed cube with twelve seconds of inspection left on the clock" width="1280" height="820" loading="lazy"></a><figcaption>Twelve seconds left to look. The first turn starts the clock earlier.</figcaption></figure>
+        <figure><a class="shot" href="assets/solved.webp"><img src="assets/solved.webp" alt="A solved cube and a card that says New best time" width="1280" height="820" loading="lazy"></a><figcaption>Solved. The card shows your time, your best and your averages.</figcaption></figure>
+      </section>
+
+      <section id="hints" aria-labelledby="hints-title">
+        <h2 id="hints-title">Getting a hint</h2>
+        <p>Stuck? Press “Hint” or <kbd>H</kbd>. A card explains the next step, the pieces it is about light up, and the turns appear below the cube. The yellow one is next.</p>
+        <p>Keep turning and the hint moves along with you. Press “Show me” to have the step done for you, or “Hide hint” to go on alone. Either way, this time will not go on your list.</p>
+        <figure><a class="shot" href="assets/hint.webp"><img src="assets/hint.webp" alt="A hint: the pieces of the next step are lit, the turns are listed below the cube and a card explains the step" width="1280" height="820" loading="lazy"></a><figcaption>A hint shows what to do and why.</figcaption></figure>
+      </section>
+
+      <section id="computer" aria-labelledby="computer-title">
+        <h2 id="computer-title">Letting the computer solve</h2>
+        <p>The computer can solve the cube from any position, also in the middle of your own attempt. There are two ways.</p>
+        <h3>Layer by layer</h3>
+        <p>This is how people solve it, in seven stages. Every step is explained. A whole solve usually has more than a hundred turns, so choose “Fast” if you only want to see the end, or “Slow” if you want to follow every turn.</p>
+        <figure><a class="shot" href="assets/layers.webp"><img src="assets/layers.webp" alt="Layer by layer: the current step is explained on the right, its turns are below the cube" width="1280" height="820" loading="lazy"></a><figcaption>Below the cube are the turns of this step. The yellow one is happening now.</figcaption></figure>
+        <h3>Shortest</h3>
+        <p>The computer searches for a quarter of a second and takes the shortest solution it found, usually 18 or 19 turns. No cube ever needs more than 20. Do not expect to recognise the steps, because the cube looks mixed until just before the end.</p>
+        <figure><a class="shot" href="assets/shortest.webp"><img src="assets/shortest.webp" alt="The computer follows a short solution. All turns are listed below the cube." width="1280" height="820" loading="lazy"></a><figcaption>The whole solution at a glance.</figcaption></figure>
+        <h3>Pause and step</h3>
+        <p>Use “Pause”, “Back” and “Forward” below the cube, or <kbd>Space</kbd>, <kbd>←</kbd> and <kbd>→</kbd>. “Slow”, “Normal” and “Fast” set the speed. “Stop” or <kbd>Esc</kbd> hands you the cube as it is, without a clock.</p>
+      </section>
+
+      <section id="learn" aria-labelledby="learn-title">
+        <h2 id="learn-title">Learn</h2>
+        <p>Twelve topics to look things up. Start with “How the cube works”: three buttons light up the three kinds of pieces.</p>
+        <figure><a class="shot" href="assets/learn.webp"><img src="assets/learn.webp" alt="The Learn tab with its list of topics" width="1280" height="820" loading="lazy"></a><figcaption>Every topic opens in the panel, so the cube stays in view.</figcaption></figure>
+        <div style="margin-top:28px"><ul class="pieces">
+          <li><img src="assets/centres.webp" alt="Only the middle tile of each side is lit" width="560" height="560" loading="lazy"><p><strong>Centres</strong> never change places. They tell you which colour a side will have.</p></li>
+          <li><img src="assets/edges.webp" alt="Only the pieces with two colours are lit" width="560" height="560" loading="lazy"><p><strong>Edges</strong> have two colours. There are twelve of them.</p></li>
+          <li><img src="assets/corners.webp" alt="Only the pieces with three colours are lit" width="560" height="560" loading="lazy"><p><strong>Corners</strong> have three colours. There are eight.</p></li>
+        </ul></div>
+        <p>Seven topics cover the stages of the beginner’s method, from the white cross to the last corner. In each of them you can</p>
+        <ul>
+          <li>press “Show it on the cube” to watch a sequence. The cube starts in a position where that sequence is just what you need.</li>
+          <li>press “Practise this stage” to get a cube that is solved up to that point. The coach helps you with the rest.</li>
+        </ul>
+        <figure><a class="shot" href="assets/demo.webp"><img src="assets/demo.webp" alt="The topic Middle layer. The cube shows the sequence while its turns are listed below." width="1280" height="820" loading="lazy"></a><figcaption>Bringing an edge into the middle layer.</figcaption></figure>
+      </section>
+
+      <section id="tutorial" aria-labelledby="tutorial-title">
+        <h2 id="tutorial-title">Tutorial</h2>
+        <p>Ten chapters lead to your first solve. Do them in order or jump to any of them. The app remembers which ones you have finished.</p>
+        <ol class="steps">
+          <li><strong>Handle the cube:</strong> look at it from all sides and turn a layer</li>
+          <li><strong>Read the moves:</strong> what R, R' and U2 mean</li>
+          <li><strong>Your first sequence:</strong> four turns that you will use again and again</li>
+          <li><strong>White cross:</strong> four white edges in their places</li>
+          <li><strong>White corners:</strong> the first layer is finished</li>
+          <li><strong>Middle layer:</strong> four edges without yellow</li>
+          <li><strong>Yellow cross:</strong> four yellow edges on top</li>
+          <li><strong>Yellow edges:</strong> the yellow cross matches the sides</li>
+          <li><strong>Place the corners:</strong> each one where it belongs, even if it is still twisted</li>
+          <li><strong>Twist the corners:</strong> and the cube is solved</li>
+        </ol>
+        <figure><a class="shot" href="assets/coach.webp"><img src="assets/coach.webp" alt="Chapter four, White cross. The coach describes the next step and shows its turns below the cube." width="1280" height="820" loading="lazy"></a><figcaption>The coach describes one step at a time and lights up the pieces it needs.</figcaption></figure>
+        <p>Not sure what is meant? Press “Show me” and the cube does the step for you.</p>
+        <figure><a class="shot" href="assets/mistake.webp"><img src="assets/mistake.webp" alt="After a wrong turn, a red note says which turn takes it back" width="1280" height="820" loading="lazy"></a><figcaption>After a wrong turn, take it back as the red note says. Or press “Go on from here” and the coach finds a new way.</figcaption></figure>
+      </section>
+
+      <section id="scores" aria-labelledby="scores-title">
+        <h2 id="scores-title">Scores</h2>
+        <p>Every starting position has its own list with your ten best times and the computer’s. The average of 5 covers your last five solves without the best and the worst of them. The average of 12 works the same way.</p>
+        <p>These solves are not listed:</p>
+        <ul>
+          <li>your own, if you used a hint or the computer helped</li>
+          <li>the computer’s, if you paused it or it took over from you</li>
+        </ul>
+        <figure><a class="shot" href="assets/scores.webp"><img src="assets/scores.webp" alt="High scores with example times for you and the computer" width="1280" height="820" loading="lazy"></a><figcaption>The times in this picture are examples.</figcaption></figure>
+      </section>
+
+      <section id="settings" aria-labelledby="settings-title">
+        <h2 id="settings-title">Sound, version, saved data</h2>
+        <p>The button at the bottom left of the panel turns the sound off and on. “About” shows the version, the licence and where your data is.</p>
+        <figure><a class="shot" href="assets/about.webp"><img src="assets/about.webp" alt="The About dialog with version, technical details, the folder of the scores and the copyright" width="1280" height="820" loading="lazy"></a><figcaption>Mention the version if you report a problem.</figcaption></figure>
+        <p>Scores, settings and finished chapters are kept in one file on your Mac:</p>
+        <p><code>~/Library/Application Support/RubicCube/save.json</code></p>
+        <p>The app does not use the internet, so nothing leaves your Mac.</p>
+      </section>
+
+      <section id="keys" aria-labelledby="keys-title">
+        <h2 id="keys-title">All keys</h2>
+        <table>
+          <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>R</kbd> <kbd>L</kbd> <kbd>U</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>B</kbd></td><td>Turn a side clockwise</td></tr>
+            <tr><td><kbd>M</kbd> <kbd>E</kbd> <kbd>S</kbd></td><td>Turn a middle layer</td></tr>
+            <tr><td><kbd>X</kbd> <kbd>Y</kbd> <kbd>Z</kbd></td><td>Turn the whole cube</td></tr>
+            <tr><td><kbd>Shift</kbd> and a letter</td><td>Turn the other way</td></tr>
+            <tr><td><kbd>Delete</kbd> or <kbd>⌘ Z</kbd></td><td>Undo your last turn</td></tr>
+            <tr><td><kbd>N</kbd></td><td>New random cube</td></tr>
+            <tr><td><kbd>H</kbd></td><td>Show a hint, and once more to watch the step</td></tr>
+            <tr><td><kbd>Space</kbd></td><td>Pause the computer or go on</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>One turn back or forward in a solution</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Stop the computer or the coach</td></tr>
+            <tr><td><kbd>⌘ 1</kbd> to <kbd>⌘ 4</kbd></td><td>Play, Learn, Tutorial, Scores</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Hendrik Reh</span>
+      <a href="guide.html">Guide</a>
+      <a href="help.html">Help</a>
+      <a href="https://github.com/HendrikReh/RubicCube">Code</a>
+      <a href="https://github.com/HendrikReh/RubicCube/blob/master/LICENSE">Licence</a>
+      <a href="https://github.com/HendrikReh">More projects</a>
+      <span class="legal">Rubik’s Cube is a trademark of its owner. This is a private project and has no connection to the makers of the cube.</span>
+    </div>
+  </footer>
+</body>
+</html>

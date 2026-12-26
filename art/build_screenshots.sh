@@ -1,12 +1,13 @@
 #!/bin/zsh
 # Takes the pictures and the film for the website: art/build_screenshots.sh
-# Needs ffmpeg and cwebp (brew install ffmpeg webp). The results go to
-# pages/assets. The cubes are random, so look at the pictures before you commit
-# them. The display has to stay on meanwhile.
+# Needs ffmpeg and cwebp (brew install ffmpeg webp) and Google Chrome. The
+# results go to pages/assets. The cubes are random, so look at the pictures
+# before you commit them. The display has to stay on meanwhile.
 #
 #     RAW=folder              keep the originals there
 #     CONVERT_ONLY=1          only convert the originals again
 #     LAYERS=layers-2         use another moment of the layer-by-layer solve
+#     TURNING=070             use another frame of the film for the link preview
 set -euo pipefail
 cd "${0:A:h}/.."
 root=$PWD
@@ -44,12 +45,12 @@ picture() {
 }
 
 mkdir -p "$out"
-for name in window hint solved shortest inspection scores about tutorial coach mistake learn demo; do
+for name in window hint solved shortest inspection scores about coach mistake learn demo; do
     picture $name $name
 done
-picture ${LAYERS:-layers-1} layers
+picture ${LAYERS:-layers-4} layers
 for name in centres edges corners; do
-    picture $name $name 60 0 760 760 560
+    picture $name $name 60 60 760 760 560
 done
 for file in "$raw"/pattern-*.png; do
     picture ${file:t:r} ${file:t:r} 144 80 600 600 440
@@ -64,10 +65,17 @@ picture look/00036 look 20 10 800 800 640
 ffmpeg -v error -y \
     -framerate 30 -i "$raw/film-solve/%05d.png" \
     -framerate 30 -i "$raw/film-mix/%05d.png" \
-    -filter_complex "[0][1]concat=n=2,crop=888:820:0:0,format=yuv420p" \
+    -filter_complex "[0][1]concat=n=2,crop=888:820:0:0,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
+    -colorspace bt709 -color_primaries bt709 -color_trc iec61966-2-1 -color_range tv \
     -c:v libx264 -preset veryslow -crf 24 -movflags +faststart "$out/solve.mp4"
 picture film-solve/00001 solve 0 0 888 820
 
+# A layer in mid-turn, for the picture that links to the website show.
+picture film-solve/00${TURNING:-058} turning 0 0 888 820
+
 sips -z 96 96 "$root/art/icon.png" --out "$out/logo.png" > /dev/null
 sips -z 180 180 "$root/art/icon.png" --out "$out/apple-touch-icon.png" > /dev/null
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
+    --window-size=1200,630 --allow-file-access-from-files \
+    --screenshot="$out/social-preview.png" "file://${root// /%20}/art/social-preview.html" 2> /dev/null
 echo "Originals: $raw"

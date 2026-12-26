@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RubicCube · Learn to solve the cube, or watch it happen</title>
+  <meta name="description" content="A 3D Rubik’s Cube for Macs with Apple silicon. Play against the clock, let the computer explain a solution, or learn to solve the cube yourself.">
+  <meta name="theme-color" content="#20182b">
+  <link rel="canonical" href="https://hendrikreh.github.io/RubicCube/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="RubicCube · Learn to solve the cube, or watch it happen">
+  <meta property="og:description" content="A 3D Rubik’s Cube for Macs with Apple silicon. Play against the clock, let the computer explain a solution, or learn to solve the cube yourself.">
+  <meta property="og:url" content="https://hendrikreh.github.io/RubicCube/">
+  <meta property="og:image" content="https://hendrikreh.github.io/RubicCube/assets/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A mixed Rubik’s Cube with one layer turning, next to the name RubicCube.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="site.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="wrap bar">
+    <a class="brand" href="#top"><img src="assets/logo.png" alt="" width="40" height="40">RubicCube</a>
+    <nav aria-label="Main menu">
+      <a href="#patterns">Patterns</a>
+      <a href="#tutorial">Tutorial</a>
+      <a href="guide.html">Guide</a>
+      <a href="#install">Build it</a>
+      <a class="outline" href="https://github.com/HendrikReh/RubicCube">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="headline">
+      <div>
+        <h1 id="headline">Learn to solve the cube, or watch it&nbsp;happen</h1>
+        <p class="pitch">RubicCube puts a Rubik’s Cube on your Mac. Race against the clock, let the computer explain its solution, or follow a coach from the first turn to a solved cube.</p>
+        <div class="actions">
+          <a class="button" href="#install">Build it yourself</a>
+          <a class="more" href="guide.html">Read the guide</a>
+        </div>
+        <p class="note">For Macs with Apple silicon. Free for noncommercial use.</p>
+      </div>
+      <figure class="film">
+        <video poster="assets/solve.webp" width="888" height="820" muted loop playsinline preload="metadata" aria-label="The computer solves a mixed cube turn by turn, then mixes it up again.">
+          <source src="assets/solve.mp4" type="video/mp4">
+        </video>
+        <figcaption>
+          <button class="quiet" type="button" id="toggle" hidden>Pause</button>
+          <span>Filmed in the app, at its normal speed.</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <div class="stripe"></div>
+    <section class="paper" id="patterns" aria-labelledby="patterns-title">
+      <div class="wrap">
+        <h2 id="patterns-title">Twelve patterns to undo</h2>
+        <p class="lead">Start from one of these, or from a random cube. There are 43&nbsp;quintillion positions, and each of them is equally likely to come up.</p>
+        <ul class="patterns">
+          <li><img src="assets/pattern-checkerboard.webp" alt="Two colours alternate on every side" width="440" height="440" loading="lazy"><h3>Checkerboard</h3></li>
+          <li><img src="assets/pattern-six-spots.webp" alt="Every side shows a spot of another colour" width="440" height="440" loading="lazy"><h3>Six spots</h3></li>
+          <li><img src="assets/pattern-four-spots.webp" alt="Four sides show a spot, top and bottom are plain" width="440" height="440" loading="lazy"><h3>Four spots</h3></li>
+          <li><img src="assets/pattern-tetris.webp" alt="Interlocking blocks of colour" width="440" height="440" loading="lazy"><h3>Tetris</h3></li>
+          <li><img src="assets/pattern-twister.webp" alt="Colours creep around the corners" width="440" height="440" loading="lazy"><h3>Twister</h3></li>
+          <li><img src="assets/pattern-anaconda.webp" alt="A snake runs around the cube" width="440" height="440" loading="lazy"><h3>Anaconda</h3></li>
+          <li><img src="assets/pattern-crosses.webp" alt="A cross on every side" width="440" height="440" loading="lazy"><h3>Crosses</h3></li>
+          <li><img src="assets/pattern-cube-in-cube.webp" alt="A small cube sits in the corner of the big one" width="440" height="440" loading="lazy"><h3>Cube in cube</h3></li>
+          <li><img src="assets/pattern-nested-cubes.webp" alt="A cube in a cube in a cube" width="440" height="440" loading="lazy"><h3>Nested cubes</h3></li>
+          <li><img src="assets/pattern-stripes.webp" alt="Upright stripes on the sides" width="440" height="440" loading="lazy"><h3>Stripes</h3></li>
+          <li><img src="assets/pattern-wire.webp" alt="A band runs diagonally across the sides" width="440" height="440" loading="lazy"><h3>Wire</h3></li>
+          <li><img src="assets/pattern-superflip.webp" alt="Every edge is flipped in its place" width="440" height="440" loading="lazy"><h3>Superflip</h3></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="wrap split" id="computer" aria-labelledby="computer-title">
+      <div>
+        <h2 id="computer-title">The computer explains its turns</h2>
+        <p>Let it solve your cube layer by layer. For each step it says what comes next and why, and lights up the pieces it is about. You can pause, go back and step forward one turn at a time.</p>
+        <p>Or ask for a short solution. It usually takes 18 or 19 turns and is found in a quarter of a second.</p>
+        <p><a href="guide.html#computer">How to let the computer solve it</a></p>
+      </div>
+      <a class="shot" href="assets/layers.webp"><img src="assets/layers.webp" alt="The computer solves the cube layer by layer. Only the pieces of the current step are lit. A card on the right explains the step." width="1280" height="820" loading="lazy"></a>
+    </section>
+
+    <section class="wrap split flip" id="tutorial" aria-labelledby="tutorial-title">
+      <div>
+        <h2 id="tutorial-title">A coach who sees your mistakes</h2>
+        <p>The tutorial has ten short chapters. The first ones show how to handle the cube and read the moves. The others take you through a whole solve.</p>
+        <p>The coach follows every turn you make. If one goes wrong, it tells you which turn takes it back.</p>
+        <p><a href="guide.html#tutorial">What the ten chapters cover</a></p>
+      </div>
+      <a class="shot" href="assets/mistake.webp"><img src="assets/mistake.webp" alt="The tutorial after a wrong turn. A red note says that the turn was not part of this step and how to take it back." width="1280" height="820" loading="lazy"></a>
+    </section>
+
+    <section class="wrap" aria-labelledby="learn-title">
+      <div class="split">
+        <div>
+          <h2 id="learn-title">Look it up on the cube itself</h2>
+          <p>Learn has twelve topics: how the cube works, what the letters mean, the seven stages of the beginner’s method and a few handy sequences.</p>
+          <p>Press “Show it on the cube” and the cube does the sequence for you. Press “Practise this stage” to try it on your own.</p>
+        </div>
+        <ul class="pieces">
+          <li><img src="assets/centres.webp" alt="Only the middle tile of each side is lit" width="560" height="560" loading="lazy"><p><strong>Centres</strong> never change places. They tell you which colour a side will have.</p></li>
+          <li><img src="assets/edges.webp" alt="Only the pieces with two colours are lit" width="560" height="560" loading="lazy"><p><strong>Edges</strong> have two colours. There are twelve of them.</p></li>
+          <li><img src="assets/corners.webp" alt="Only the pieces with three colours are lit" width="560" height="560" loading="lazy"><p><strong>Corners</strong> have three colours. There are eight.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="wrap split flip last" aria-labelledby="scores-title">
+      <div>
+        <h2 id="scores-title">Your ten best times</h2>
+        <p>Every starting position has its own list, with your averages of 5 and 12. The computer gets a list too, so you can see how far ahead it is.</p>
+        <p>Only honest solves count. A solve with hints stays off the list.</p>
+      </div>
+      <a class="shot" href="assets/scores.webp"><img src="assets/scores.webp" alt="High scores for the random cube with example times: ten for you and three for the computer, with averages of 5 and 12." width="1280" height="820" loading="lazy"></a>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <h2 id="install-title">Build it on your Mac</h2>
+        <p class="lead">There is no download. You build the app from its source, which takes three steps and a few minutes.</p>
+        <div class="columns">
+          <div>
+            <h3>What you need</h3>
+            <ul class="needs">
+              <li>a Mac with Apple silicon (M1 or later)</li>
+              <li>Apple’s Command Line Tools: <code>xcode-select --install</code></li>
+              <li>Rust, for example with Homebrew: <code>brew install rust</code></li>
+            </ul>
+            <p>The app is signed for the Mac it was built on. Drag it from the <code>dist</code> folder to Applications if you want to keep it.</p>
+            <p>You may use, change and share it, but not for commercial purposes. The <a href="https://github.com/HendrikReh/RubicCube/blob/master/LICENSE">licence</a> has the details.</p>
+          </div>
+          <ol class="commands">
+            <li>
+              <h3>Get the source</h3>
+              <div class="code"><pre tabindex="0"><code>git clone https://github.com/HendrikReh/RubicCube.git
+cd RubicCube</code></pre></div>
+            </li>
+            <li>
+              <h3>Build the app</h3>
+              <div class="code"><pre tabindex="0"><code>scripts/bundle.sh</code></pre></div>
+            </li>
+            <li>
+              <h3>Open it</h3>
+              <div class="code"><pre tabindex="0"><code>open dist/RubicCube.app</code></pre></div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Hendrik Reh</span>
+      <a href="guide.html">Guide</a>
+      <a href="help.html">Help</a>
+      <a href="https://github.com/HendrikReh/RubicCube">Code</a>
+      <a href="https://github.com/HendrikReh/RubicCube/blob/master/LICENSE">Licence</a>
+      <a href="https://github.com/HendrikReh">More projects</a>
+      <span class="legal">Rubik’s Cube is a trademark of its owner. This is a private project and has no connection to the makers of the cube.</span>
+    </div>
+  </footer>
+</body>
+</html>

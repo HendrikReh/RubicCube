@@ -13,6 +13,7 @@
 //!     size 960 640        shot file.png
 //!     film folder 30      cut           (a picture of every frame, and the end of that)
 //!     solve [seconds]     turns seconds R U2 F'       (as if by hand, at that pace)
+//!     obey [count]        disobey       (what the coach asks for, or a wrong turn)
 //!     log                 quit
 //!     terminate           (what Cmd-Q does)
 
@@ -280,6 +281,13 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
                 script.commands.push_front(format!("obey {left}"));
                 script.wait = 0.0;
             }
+        }
+        "disobey" => {
+            // Another axis than the expected turn, so never a part of it.
+            let expected = world.resource::<Coach>().expected().expect("a turn to make");
+            let wrong = if expected.axis == cube::Axis::X { "F" } else { "R" };
+            let wrong = wrong.parse().expect("a turn");
+            world.resource_mut::<Puzzle>().push(wrong, crate::puzzle::By::Player);
         }
         // Solves the cube through the game as if by hand, with the shortest way.
         "solve" => {
