@@ -3,98 +3,127 @@
 use super::widgets::*;
 use crate::actions::{Action, Screen};
 use crate::{save, theme};
-use bevy::asset::load_embedded_asset;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
+use cube::Face;
 use std::ffi::CStr;
 
-/// Half the size of the picture, which is made for Retina displays.
-const ICON_SIZE: f32 = 128.0;
+type Fact = (&'static str, String);
 
-#[derive(Component)]
-pub struct Dialog;
+/// The open dialog, with what it says about copying.
+#[derive(Component, PartialEq)]
+pub struct Dialog {
+    copied: Option<bool>,
+}
 
 /// What the dialog says, collected once.
 #[derive(Resource)]
 pub struct Facts {
-    icon: Handle<Image>,
-    technical: Vec<(&'static str, String)>,
+    shown: Vec<Fact>,
+    report: String,
 }
 
-pub fn prepare(
-    mut commands: Commands,
-    assets: Res<AssetServer>,
-    graphics: Option<Res<RenderAdapterInfo>>,
-) {
-    let graphics = graphics.map(|g| format!("{:?}", g.backend));
-    commands.insert_resource(Facts {
-        icon: load_embedded_asset!(&*assets, "../../assets/textures/icon.png"),
-        technical: technical(graphics),
-    });
-}
-
-fn technical(graphics: Option<String>) -> Vec<(&'static str, String)> {
-    let cores = system_number(c"hw.physicalcpu").map(|n| format!("{n} cores"));
-    let chip = [system_text(c"machdep.cpu.brand_string"), cores];
-    [
-        ("Chip", Some(chip.into_iter().flatten().collect::<Vec<_>>().join(", "))),
-        ("System", system_text(c"kern.osproductversion").map(|v| format!("macOS {v}"))),
-        ("Graphics", graphics),
-        ("Engine", Some(concat!("Bevy ", env!("BEVY_VERSION")).to_owned())),
-        ("Language", Some(concat!("Rust ", env!("RUST_VERSION")).to_owned())),
-        ("Solver", Some("Kociemba's two-phase method".to_owned())),
-        ("Made with", Some("Blender for the models, synthesised sounds".to_owned())),
-        ("Scores", Some(format!("~/{}", save::FOLDER))),
-        // Only there once the package says where it is.
-        ("Source", Some(env!("CARGO_PKG_REPOSITORY").replace("https://", ""))),
-    ]
-    .into_iter()
-    .filter_map(|(label, value)| Some((label, value.filter(|v| !v.is_empty())?)))
-    .collect()
-}
-
-/// "Version 0.1.0 (9216a58)", with the commit it was built from.
-fn version() -> String {
-    let version = env!("CARGO_PKG_VERSION");
-    match env!("BUILD") {
-        "" => format!("Version {version}"),
-        build => format!("Version {version} ({build})"),
+impl Facts {
+    /// Says whether it worked.
+    pub fn copy_report(&self, clipboard: &mut Clipboard) -> bool {
+        // A script must not replace what the user has copied.
+        if cfg!(feature = "script") {
+            info!("copied:\n{}", self.report);
+            return true;
+        }
+        let result = clipboard.set_text(self.report.as_str());
+        if let Err(error) = &result {
+            warn!("copying failed: {error}");
+        }
+        result.is_ok()
     }
 }
 
-/// Opens or closes the dialog when that has changed.
+pub fn prepare(mut commands: Commands, graphics: Option<Res<RenderAdapterInfo>>) {
+    let graphics = graphics.map(|g| format!("{}, {:?}", g.name, g.backend));
+    commands.insert_resource(Facts { shown: shown(graphics.clone()), report: report(graphics) });
+}
+
+/// At most one for every colour of the cube.
+fn shown(graphics: Option<String>) -> Vec<Fact> {
+    known([
+        ("System", system()),
+        ("Graphics", graphics),
+        ("Engine", Some(concat!("Bevy ", env!("BEVY_VERSION"), ", written in Rust").to_owned())),
+        ("Made with", Some("Blender for the models, synthesised sounds".to_owned())),
+        ("Scores", Some(format!("~/{}", save::FOLDER))),
+        ("Source", Some(env!("CARGO_PKG_REPOSITORY").replace("https://", ""))),
+    ])
+}
+
+/// What helps to find a bug, and nothing about the user.
+fn report(graphics: Option<String>) -> String {
+    let cores = system_number(c"hw.physicalcpu").map(|n| format!("{n} cores"));
+    let chip = [system_text(c"machdep.cpu.brand_string"), cores];
+    let engine = concat!("Bevy ", env!("BEVY_VERSION"), ", Rust ", env!("RUST_VERSION"));
+    let facts = known([
+        ("System", system()),
+        ("Chip", Some(chip.into_iter().flatten().collect::<Vec<_>>().join(", "))),
+        ("Graphics", graphics),
+        ("Engine", Some(engine.to_owned())),
+    ]);
+    let lines = facts.iter().map(|(label, value)| format!("{label}: {value}\n"));
+    format!("RubicCube {}\n{}", version(), lines.collect::<String>())
+}
+
+fn known<const N: usize>(facts: [(&'static str, Option<String>); N]) -> Vec<Fact> {
+    let known =
+        |(label, value): (_, Option<String>)| Some((label, value.filter(|v| !v.is_empty())?));
+    facts.into_iter().filter_map(known).collect()
+}
+
+fn system() -> Option<String> {
+    system_text(c"kern.osproductversion").map(|v| format!("macOS {v}"))
+}
+
+/// "0.1.0 (9216a58)", with the commit it was built from.
+fn version() -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    match env!("BUILD") {
+        "" => version.to_owned(),
+        build => format!("{version} ({build})"),
+    }
+}
+
+/// Opens, closes or redraws the dialog when something has changed.
 pub fn toggle(
     mut commands: Commands,
     screen: Res<Screen>,
     facts: Res<Facts>,
-    dialog: Query<Entity, With<Dialog>>,
+    dialogs: Query<(Entity, &Dialog)>,
 ) {
-    if screen.about == !dialog.is_empty() {
+    let wanted = screen.about.then_some(Dialog { copied: screen.copied });
+    if dialogs.iter().next().map(|(_, dialog)| dialog) == wanted.as_ref() {
         return;
     }
-    for dialog in &dialog {
+    for (dialog, _) in &dialogs {
         commands.entity(dialog).despawn();
     }
-    if screen.about {
-        commands
-            .spawn((
-                Dialog,
-                Node {
-                    position_type: PositionType::Absolute,
-                    width: percent(100),
-                    height: percent(100),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                GlobalZIndex(1),
-                Pickable::IGNORE,
-            ))
-            .with_children(|layer| draw(layer, &facts));
-    }
+    let Some(dialog) = wanted else { return };
+    let copied = dialog.copied;
+    commands
+        .spawn((
+            dialog,
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            GlobalZIndex(1),
+            Pickable::IGNORE,
+        ))
+        .with_children(|layer| draw(layer, &facts.shown, copied));
 }
 
-fn draw(layer: &mut ChildSpawnerCommands, facts: &Facts) {
+fn draw(layer: &mut ChildSpawnerCommands, facts: &[Fact], copied: Option<bool>) {
     // Keeps clicks away from everything below, and closes the dialog.
     layer.spawn((
         shade(Action::About(false)),
@@ -108,10 +137,10 @@ fn draw(layer: &mut ChildSpawnerCommands, facts: &Facts) {
     layer
         .spawn((
             Node {
-                width: px(520),
+                width: px(640),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(18),
-                padding: UiRect { left: px(24), right: px(24), top: px(18), bottom: px(24) },
+                row_gap: px(24),
+                padding: UiRect { left: px(40), right: px(40), top: px(28), bottom: px(36) },
                 border: UiRect::all(px(1)),
                 border_radius: BorderRadius::all(px(18)),
                 ..default()
@@ -121,74 +150,82 @@ fn draw(layer: &mut ChildSpawnerCommands, facts: &Facts) {
             BoxShadow::new(Color::BLACK.with_alpha(0.45), px(0), px(14), px(0), px(44)),
         ))
         .with_children(|dialog| {
-            draw_name(dialog, facts);
-            card(dialog, |card| draw_table(card, &facts.technical));
-            dialog
-                .spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|bottom| {
-                    bottom.spawn(column(px(3))).with_children(|legal| {
-                        legal.spawn((
-                            Text::new(env!("COPYRIGHT")),
-                            theme::font(14.0, 600),
-                            TextColor(theme::TEXT),
-                        ));
-                        legal.spawn((Text::new(env!("TERMS")), theme::note()));
-                        legal.spawn((Text::new(env!("THANKS")), theme::note()));
-                    });
-                    button(bottom, "Close", Action::About(false), Style::Normal);
-                });
-        });
-}
-
-fn draw_name(dialog: &mut ChildSpawnerCommands, facts: &Facts) {
-    dialog
-        .spawn(Node { align_items: AlignItems::Center, column_gap: px(12), ..default() })
-        .with_children(|top| {
-            top.spawn((
-                ImageNode::new(facts.icon.clone()),
-                Node {
-                    width: px(ICON_SIZE),
-                    height: px(ICON_SIZE),
-                    // The picture has a margin of its own.
-                    margin: UiRect::left(px(-12)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-            ));
-            top.spawn(column(px(4))).with_children(|name| {
-                name.spawn((
-                    Text::new("RubicCube"),
-                    theme::font(30.0, 700),
+            draw_name(dialog);
+            draw_facts(dialog, facts);
+            dialog.spawn(column(px(3))).with_children(|legal| {
+                legal.spawn((
+                    Text::new(env!("COPYRIGHT")),
+                    theme::font(14.0, 700),
                     TextColor(theme::TEXT),
                 ));
-                name.spawn((Text::new(version()), theme::note()));
-                name.spawn((
-                    Text::new(env!("CARGO_PKG_DESCRIPTION")),
-                    theme::body(),
-                    Node { margin: UiRect::top(px(4)), ..default() },
+                legal.spawn((
+                    Text::new(env!("TERMS")),
+                    theme::font(13.0, 500),
+                    TextColor(theme::TEXT),
                 ));
+                legal.spawn((Text::new(env!("THANKS")), theme::note()));
+            });
+            row(dialog, |bottom| {
+                let copy = match copied {
+                    None => "Copy for a Bug Report",
+                    Some(true) => "Copied",
+                    Some(false) => "Could Not Copy",
+                };
+                large_button(bottom, "Close", Action::About(false), Style::Primary);
+                large_button(bottom, copy, Action::CopyReport, Style::Normal);
             });
         });
 }
 
-fn draw_table(card: &mut ChildSpawnerCommands, technical: &[(&'static str, String)]) {
-    card.spawn(Node {
-        display: Display::Grid,
-        grid_template_columns: vec![GridTrack::auto(), GridTrack::fr(1.0)],
-        column_gap: px(22),
-        row_gap: px(7),
-        ..default()
-    })
-    .with_children(|table| {
-        for (label, value) in technical {
-            table.spawn((Text::new(*label), theme::font(14.0, 500), TextColor(theme::MUTED)));
-            table.spawn((Text::new(value.clone()), theme::font(14.0, 600), TextColor(theme::TEXT)));
-        }
+fn draw_name(dialog: &mut ChildSpawnerCommands) {
+    dialog.spawn(column(px(2))).with_children(|name| {
+        name.spawn((Text::new("RubicCube"), theme::font(60.0, 800), TextColor(theme::TEXT)));
+        name.spawn((
+            Text::new(format!("Version {}", version())),
+            theme::font(15.0, 700),
+            TextColor(theme::MUTED),
+            Node { margin: UiRect::top(px(-8)), ..default() },
+        ));
+        name.spawn((
+            Text::new(env!("CARGO_PKG_DESCRIPTION")),
+            theme::body(),
+            Node { margin: UiRect::top(px(8)), ..default() },
+        ));
     });
+}
+
+/// Every fact has a sticker of its own.
+fn draw_facts(dialog: &mut ChildSpawnerCommands, facts: &[Fact]) {
+    dialog
+        .spawn(Node {
+            display: Display::Grid,
+            grid_template_columns: vec![GridTrack::auto(), GridTrack::auto(), GridTrack::fr(1.0)],
+            align_items: AlignItems::Center,
+            row_gap: px(8),
+            ..default()
+        })
+        .with_children(|table| {
+            for (face, (label, value)) in Face::ALL.into_iter().zip(facts) {
+                table.spawn((
+                    Node {
+                        width: px(16),
+                        height: px(16),
+                        border_radius: BorderRadius::all(px(4)),
+                        // Level with the letters, which sit above the middle.
+                        margin: UiRect { right: px(12), bottom: px(2), ..default() },
+                        ..default()
+                    },
+                    BackgroundColor(theme::sticker(face)),
+                ));
+                table.spawn((
+                    Text::new(*label),
+                    theme::font(14.0, 500),
+                    TextColor(theme::MUTED),
+                    Node { margin: UiRect::right(px(22)), ..default() },
+                ));
+                table.spawn((Text::new(value), theme::font(14.0, 700), TextColor(theme::TEXT)));
+            }
+        });
 }
 
 fn column(row_gap: Val) -> Node {
@@ -229,39 +266,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn says_what_it_runs_on() {
-        let facts = technical(Some("Metal".into()));
+    fn has_a_colour_for_every_fact() {
+        let facts = shown(Some("Apple M4 Pro, Metal".into()));
         let labels: Vec<_> = facts.iter().map(|(label, _)| *label).collect();
-        let expected = [
-            "Chip",
-            "System",
-            "Graphics",
-            "Engine",
-            "Language",
-            "Solver",
-            "Made with",
-            "Scores",
-            "Source",
-        ];
-        let has_source = !env!("CARGO_PKG_REPOSITORY").is_empty();
-        assert_eq!(labels, expected[..if has_source { 9 } else { 8 }]);
-        let value = |label| &facts.iter().find(|(l, _)| *l == label).unwrap().1;
-        assert!(value("Chip").contains("Apple") && value("Chip").ends_with(" cores"));
-        assert!(value("System").starts_with("macOS 1") || value("System").starts_with("macOS 2"));
+        assert_eq!(labels, ["System", "Graphics", "Engine", "Made with", "Scores", "Source"]);
+        assert_eq!(labels.len(), Face::ALL.len());
+        assert!(facts[0].1.starts_with("macOS "));
     }
 
     #[test]
     fn leaves_out_what_is_unknown() {
         assert_eq!(system_text(c"rubiccube.nothing"), None);
         assert_eq!(system_number(c"rubiccube.nothing"), None);
-        assert!(technical(None).iter().all(|(label, _)| *label != "Graphics"));
+        assert!(shown(None).iter().all(|(label, _)| *label != "Graphics"));
+        assert!(!report(None).contains("Graphics"));
     }
 
     #[test]
-    fn names_version_and_owner() {
-        assert!(version().starts_with(concat!("Version ", env!("CARGO_PKG_VERSION"))));
-        assert!(env!("COPYRIGHT").starts_with('©'));
-        assert!(env!("TERMS").contains("not for commercial purposes"));
+    fn reports_what_helps_with_a_bug() {
+        let report = report(Some("Apple M4 Pro, Metal".into()));
+        let lines: Vec<_> = report.lines().collect();
+        assert_eq!(lines.len(), 5);
+        assert!(lines[0].starts_with(concat!("RubicCube ", env!("CARGO_PKG_VERSION"))));
+        assert!(lines[0].contains(env!("BUILD")));
+        assert!(lines[1].starts_with("System: macOS "));
+        assert!(lines[2].starts_with("Chip: Apple ") && lines[2].ends_with(" cores"));
+        assert_eq!(lines[3], "Graphics: Apple M4 Pro, Metal");
+        assert!(lines[4].starts_with("Engine: Bevy ") && lines[4].contains(", Rust "));
+    }
+
+    #[test]
+    fn names_owner_and_licence() {
+        let licence = include_str!("../../../../LICENSE");
+        assert!(env!("TERMS").contains(licence.lines().next().unwrap()));
+        assert!(licence.contains(&env!("COPYRIGHT").replace('©', "Copyright ©")));
         assert!(env!("THANKS").starts_with("Bevy is open source"));
     }
 }

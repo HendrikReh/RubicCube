@@ -8,6 +8,7 @@ use crate::puzzle::{By, Pace, Puzzle};
 use crate::save::{Save, Speed};
 use crate::scene::Highlight;
 use crate::sound::Sound;
+use crate::ui::Facts;
 use crate::view::View;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -63,6 +64,8 @@ pub enum Action {
     Board(&'static str),
     /// Opens or closes the dialog.
     About(bool),
+    /// Version and technical details, for the clipboard.
+    CopyReport,
 }
 
 /// What the panel shows, and whether the About dialog is over it.
@@ -74,6 +77,8 @@ pub struct Screen {
     pub demo: Option<&'static str>,
     pub board: &'static str,
     pub about: bool,
+    /// Whether copying the details worked, once that was tried.
+    pub copied: Option<bool>,
 }
 
 impl Default for Screen {
@@ -85,6 +90,7 @@ impl Default for Screen {
             demo: None,
             board: "random",
             about: false,
+            copied: None,
         }
     }
 }
@@ -140,6 +146,8 @@ pub fn perform(
     mut save: ResMut<Save>,
     mut pace: ResMut<Pace>,
     mut sounds: MessageWriter<Sound>,
+    facts: Res<Facts>,
+    mut clipboard: ResMut<Clipboard>,
 ) {
     for &action in actions.read() {
         match action {
@@ -279,7 +287,11 @@ pub fn perform(
                 demo(sequence, yellow_up, &mut game, &mut puzzle, &mut playback);
             }
             Action::Board(board) => screen.board = board,
-            Action::About(open) => screen.about = open,
+            Action::About(open) => {
+                screen.about = open;
+                screen.copied = None;
+            }
+            Action::CopyReport => screen.copied = Some(facts.copy_report(&mut clipboard)),
         }
         if !matches!(action, Action::Turn(_) | Action::Undo | Action::Forward | Action::Back) {
             sounds.write(Sound::Tap);

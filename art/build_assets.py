@@ -2,8 +2,8 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/build_assets.py
 
-Writes meshes, the studio reflections and a small icon to crates/app/assets, the
-icon to art/icon.png and the editable scene to art/cube.blend.
+Writes meshes and the studio reflections to crates/app/assets, the icon to
+art/icon.png and the editable scene to art/cube.blend.
 """
 
 import math
@@ -375,23 +375,6 @@ def save_png(pixels, path):
     image.save()
 
 
-def shrink_icon(size=256):
-    """The icon as the About dialog shows it, twice as large for Retina."""
-    image = bpy.data.images.load(str(ART / "icon.png"))
-    full = image.size[0]
-    pixels = np.empty(full * full * 4, dtype=np.float32)
-    image.pixels.foreach_get(pixels)
-    step = full // size
-    blocks = pixels.reshape(size, step, size, step, 4)
-    alpha = blocks[..., 3:4]
-    small = np.ones((size, size, 4), dtype=np.float32)
-    small[..., 3:4] = alpha.mean(axis=(1, 3))
-    small[..., :3] = (blocks[..., :3] * alpha).sum(axis=(1, 3)) / np.maximum(
-        alpha.sum(axis=(1, 3)), 1e-6
-    )
-    save_png(small, TEXTURES / "icon.png")
-
-
 def main():
     MODELS.mkdir(parents=True, exist_ok=True)
     TEXTURES.mkdir(parents=True, exist_ok=True)
@@ -412,7 +395,6 @@ def main():
         part.hide_render = False
         part.hide_set(False)
     render_icon(scene)
-    shrink_icon()
     bpy.ops.wm.save_as_mainfile(filepath=str(ART / "cube.blend"), compress=True)
 
 

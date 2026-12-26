@@ -5,8 +5,9 @@ mod hud;
 mod panel;
 mod widgets;
 
+pub use about::Facts;
+
 use crate::theme;
-use bevy::asset::embedded_asset;
 use bevy::camera::CameraOutputMode;
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::prelude::*;
@@ -32,7 +33,6 @@ fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "../../assets/textures/icon.png");
         app.add_observer(widgets::activate)
             .add_observer(widgets::scroll)
             .add_systems(

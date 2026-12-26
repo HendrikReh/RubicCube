@@ -13,7 +13,7 @@ repository = "https://github.com/HendrikReh/RubicCube"
 # Shown in the About dialog and in the Finder.
 [workspace.metadata]
 copyright = "© 2026 Hendrik Reh"
-terms = "Free to use, change and share, but not for commercial purposes."
+terms = "Free for noncommercial use under the RubicCube Noncommercial License 1.0."
 thanks = "Bevy is open source, licensed under MIT or Apache 2.0."
 
 # Bevy passes everything a system needs as arguments, with filters in the types.

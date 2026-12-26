@@ -37,6 +37,7 @@ features = [
     "png",
     "reflect_auto_register",
     "std",
+    "system_clipboard",
     "system_font_discovery",
     "ui_bevy_render",
     "ui_picking",

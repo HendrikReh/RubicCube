@@ -105,17 +105,24 @@ pub fn button_if(
     let mut button = parent.spawn((
         button_base(action, style),
         button_layout(),
-        children![(
-            Text::new(label),
-            theme::font(15.0, 600),
-            TextColor(color),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        )],
+        children![button_label(label, theme::font(15.0, 600), color)],
     ));
     if !enabled {
         button.insert(InteractionDisabled);
     }
+}
+
+/// For the end of a dialog.
+pub fn large_button(parent: &mut ChildSpawnerCommands, label: &str, action: Action, style: Style) {
+    parent.spawn((
+        button_base(action, style),
+        Node { padding: UiRect::axes(px(18), px(13)), ..button_layout() },
+        children![button_label(label, theme::font(17.0, 700), style.text())],
+    ));
+}
+
+fn button_label(label: &str, font: TextFont, color: Color) -> impl Bundle {
+    (Text::new(label), font, TextColor(color), TextLayout::no_wrap(), Pickable::IGNORE)
 }
 
 /// Things side by side that share the width.

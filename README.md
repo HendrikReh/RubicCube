@@ -62,8 +62,9 @@ that was paused, does not count.
 | Esc | Stop |
 
 About, at the bottom of the panel, shows the version, what the app is made with
-and runs on, where it keeps your scores, and the copyright. Version, copyright
-and licence note come from `Cargo.toml`.
+and runs on, where it keeps your scores, and the licence. “Copy for a Bug
+Report” puts the version, your macOS and your Mac's chip on the clipboard.
+Version, copyright and licence note come from `Cargo.toml`.
 
 Scores and settings are in
 `~/Library/Application Support/RubicCube/save.json`.
