@@ -1,0 +1,65 @@
+//! The 2D side: panel, timer and the turns being made.
+
+mod hud;
+mod panel;
+mod widgets;
+
+use crate::theme;
+use bevy::camera::CameraOutputMode;
+use bevy::prelude::*;
+use bevy::render::render_resource::BlendState;
+
+pub struct UiPlugin;
+
+/// Keeps the font loaded.
+///
+/// Bevy finds system fonts by itself, but forgets their data as soon as no text
+/// has changed for two frames, and then builds new glyph textures from the next
+/// copy without freeing the old ones. That adds up to gigabytes within a minute.
+/// An asset is loaded once and keeps its glyphs.
+#[derive(Resource)]
+struct InterfaceFont(#[expect(dead_code)] Handle<Font>);
+
+fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
+    match std::fs::read(theme::FONT_FILE) {
+        Ok(data) => commands.insert_resource(InterfaceFont(fonts.add(Font::from_bytes(data)))),
+        Err(error) => warn!("{}: {error}", theme::FONT_FILE),
+    }
+}
+
+impl Plugin for UiPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_observer(widgets::activate)
+            .add_observer(widgets::scroll)
+            .add_systems(Startup, (load_font, camera, hud::spawn, panel::spawn).chain())
+            .add_systems(Update, widgets::send_scroll)
+            .add_systems(
+                PostUpdate,
+                (panel::rebuild, hud::update_strip, hud::update_timer, hud::update_labels)
+                    .before(bevy::ui::UiSystems::Prepare),
+            )
+            .add_systems(PostUpdate, widgets::paint.after(panel::rebuild))
+            .add_systems(PostUpdate, hud::report_size.after(bevy::ui::UiSystems::Layout));
+    }
+}
+
+/// Draws over the whole window, while the cube's camera leaves out the panel.
+///
+/// Text and boxes need no multisampling, so this layer has a texture of its own
+/// that starts out transparent and is laid over the scene at the end.
+fn camera(mut commands: Commands) {
+    commands.spawn((
+        Camera2d,
+        Camera {
+            order: 1,
+            clear_color: ClearColorConfig::Custom(Color::NONE),
+            output_mode: CameraOutputMode::Write {
+                blend_state: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                clear_color: ClearColorConfig::None,
+            },
+            ..default()
+        },
+        IsDefaultUiCamera,
+        Msaa::Off,
+    ));
+}

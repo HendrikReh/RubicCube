@@ -1,0 +1,70 @@
+# RubicCube
+
+A 3D Rubik's Cube for Macs with Apple silicon: play against the clock, let the
+computer solve it, or learn how to solve it yourself. Written in Rust with
+Bevy; the models, the studio lighting and the icon are made with Blender.
+
+## Run it
+
+```bash
+scripts/bundle.sh
+open dist/RubicCube.app
+```
+
+This needs Rust (`brew install rust`) and Apple's Command Line Tools. The first
+build takes a few minutes. The app is signed for the Mac it was built on; to
+hand it to others it would have to be signed with a Developer ID.
+
+While working on the code, `cargo run` is quicker.
+
+## What it does
+
+**Play.** Set up a random cube (all positions are equally likely) or one of 12
+patterns, and solve it. The clock starts with your first turn, optionally after
+15 seconds of inspection. The Hint button explains the next step and lights up
+the pieces it is about. The computer can solve any position too, either with
+the shortest solution it finds in a quarter of a second (18 to 19 turns on
+average) or layer by layer with an explanation for each step. You can pause,
+and step back and forth.
+
+**Learn.** Twelve topics to look things up: how the cube works, how moves are
+written, the seven stages of the beginner's method with demonstrations on the
+cube, and useful sequences. Each stage can be practised on its own.
+
+**Tutorial.** Ten chapters from the first turn to a solved cube. The coach
+watches your turns, notices mistakes and says how to take them back.
+
+**Scores.** The ten best times for each starting position, yours and the
+computer's, with averages of 5 and 12. A solve with hints, or a computer solve
+that was paused, does not count.
+
+## Controls
+
+| | |
+|---|---|
+| Drag a tile | Turn its layer |
+| Drag the background | Look at the cube from another side |
+| Scroll | Zoom |
+| R L U D F B | Turn a side clockwise, with Shift the other way |
+| M E S, x y z | Turn a middle layer, or the whole cube |
+| N | New random cube |
+| H | Hint |
+| Space, ← → | Pause or go on, one step back or forward |
+| Delete | Take a turn back |
+| Esc | Stop |
+
+Scores and settings are in
+`~/Library/Application Support/RubicCube/save.json`.
+
+## Under the hood
+
+- `crates/cube` knows the cube and nothing about graphics: turns and notation,
+  the two-phase solver after Herbert Kociemba, and the explained layer-by-layer
+  method. `cargo run --release -p cube --example bench` measures the solver.
+- `crates/app` is the Bevy app.
+- `art` has the Blender and sound scripts and what they produce.
+
+For Apple silicon in particular: everything is compiled for the M1 and later
+(`.cargo/config.toml`), the solver runs six searches in parallel with a priority
+that puts them on the performance cores, rendering uses Metal, and the app
+draws only when something moves. When idle it uses a few percent of one core.

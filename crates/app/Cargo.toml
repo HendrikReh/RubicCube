@@ -1,0 +1,43 @@
+[package]
+name = "rubiccube"
+description = "Rubik's Cube simulator for Apple silicon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+# Lets a script press buttons and take screenshots; see src/script.rs.
+script = []
+
+[dependencies]
+cube = { path = "../cube" }
+fastrand = "2"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Only what the app uses; the default set also brings in 2D, gamepads and more.
+[dependencies.bevy]
+version = "0.20.1"
+default-features = false
+features = [
+    "3d_bevy_render",
+    "async_executor",
+    "bevy_audio",
+    "bevy_log",
+    "bevy_picking",
+    "bevy_ui_widgets",
+    "bevy_winit",
+    "bluenoise_texture",
+    "custom_cursor",
+    "multi_threaded",
+    "reflect_auto_register",
+    "std",
+    "system_font_discovery",
+    "ui_bevy_render",
+    "ui_picking",
+    "wav",
+]
+
+[lints]
+workspace = true

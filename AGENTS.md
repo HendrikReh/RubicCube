@@ -13,6 +13,11 @@ This project uses **bd** (beads) for issue tracking. Run `bd prime` for full wor
 > source of truth; don't `bd import` during normal operation; don't
 > reach for third-party Dolt hosting before trying the default).
 
+## Project
+
+How to build and test, the architecture and the conventions are in the last
+sections of [CLAUDE.md](CLAUDE.md).
+
 ## Quick Reference
 
 ```bash

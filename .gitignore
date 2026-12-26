@@ -4,3 +4,10 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Build output
+/target
+/dist
+
+# Blender backups
+*.blend1

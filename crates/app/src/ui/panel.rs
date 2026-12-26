@@ -1,0 +1,806 @@
+//! The panel on the right: Play, Learn, Tutorial and Scores.
+//!
+//! The panel is a function of what it shows. Whenever that changes, its content
+//! is built afresh, so there is no state in the widgets to get out of step.
+
+use super::widgets::*;
+use crate::actions::{Action, Screen, Tab, next_chapter};
+use crate::coach::{Coach, Finished, Mode};
+use crate::game::{Game, Method, Outcome, Phase, Setup};
+use crate::lessons::{self, Block, CHAPTER_COUNT, CHAPTERS, Pieces, TOPICS};
+use crate::playback::Playback;
+use crate::puzzle::Puzzle;
+use crate::save::{Board, Entry, Save, Settings, Solver, Speed, format_date, format_time};
+use crate::theme;
+use bevy::prelude::*;
+use cube::method::Stage;
+use cube::{Cube, Face, Turn, patterns};
+
+#[derive(Component)]
+pub struct Tabs;
+
+#[derive(Component)]
+pub struct Content;
+
+#[derive(Component)]
+pub struct Footer;
+
+pub fn spawn(mut commands: Commands) {
+    commands.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            right: px(0),
+            top: px(0),
+            bottom: px(0),
+            width: px(theme::PANEL_WIDTH),
+            flex_direction: FlexDirection::Column,
+            ..default()
+        },
+        BackgroundColor(theme::PANEL),
+        children![
+            (
+                Tabs,
+                Node {
+                    padding: UiRect { left: px(12), right: px(12), top: px(12), bottom: px(0) },
+                    border: UiRect::bottom(px(1)),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BorderColor::all(theme::LINE),
+            ),
+            (
+                Content,
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    min_height: px(0),
+                    row_gap: px(12),
+                    padding: UiRect::all(px(20)),
+                    overflow: Overflow::scroll_y(),
+                    ..default()
+                },
+                ScrollPosition::default(),
+            ),
+            (
+                Footer,
+                Node {
+                    padding: UiRect::axes(px(12), px(8)),
+                    border: UiRect::top(px(1)),
+                    flex_shrink: 0.0,
+                    justify_content: JustifyContent::SpaceBetween,
+                    ..default()
+                },
+                BorderColor::all(theme::LINE),
+            ),
+        ],
+    ));
+}
+
+/// Everything the panel depends on.
+#[derive(Clone, PartialEq)]
+pub struct Shown {
+    screen: Screen,
+    settings: Settings,
+    chapters: usize,
+    setup: Setup,
+    activity: Activity,
+    can_undo: bool,
+    solved: bool,
+    coach: Option<CoachCard>,
+    explanation: Option<(String, String)>,
+    /// Length of the solution and how long it took to find.
+    solution: Option<(usize, u128)>,
+}
+
+/// The phases as far as the panel tells them apart.
+#[derive(Clone, Debug, PartialEq)]
+enum Activity {
+    Free,
+    Busy,
+    Human,
+    Computer,
+    Done(Outcome),
+}
+
+#[derive(Clone, PartialEq)]
+struct CoachCard {
+    mode: Mode,
+    finished: Option<Finished>,
+    stage: Option<Stage>,
+    text: String,
+    praise: Option<String>,
+    take_back: Option<Turn>,
+    showing: bool,
+    has_turns: bool,
+}
+
+pub fn rebuild(
+    mut commands: Commands,
+    (screen, game, coach, playback, puzzle, save): (
+        Res<Screen>,
+        Res<Game>,
+        Res<Coach>,
+        Res<Playback>,
+        Res<Puzzle>,
+        Res<Save>,
+    ),
+    tabs: Single<Entity, With<Tabs>>,
+    content: Single<(Entity, &mut ScrollPosition), With<Content>>,
+    footer: Single<Entity, With<Footer>>,
+    mut last: Local<Option<Shown>>,
+) {
+    let activity = match &game.phase {
+        Phase::Idle => Activity::Free,
+        Phase::Preparing | Phase::Mixing | Phase::Computing => Activity::Busy,
+        Phase::Ready | Phase::Inspecting { .. } | Phase::Solving => Activity::Human,
+        Phase::Computer => Activity::Computer,
+        Phase::Done(outcome) => Activity::Done(outcome.clone()),
+    };
+    let explanation = playback
+        .current()
+        .filter(|(_, group)| !group.text.is_empty())
+        .map(|(_, group)| (group.heading.clone(), group.text.clone()));
+    let shown = Shown {
+        screen: screen.clone(),
+        settings: save.settings.clone(),
+        chapters: save.chapters,
+        setup: game.setup,
+        activity,
+        can_undo: game.can_undo(),
+        // Changes with every turn, but only matters while it stays put.
+        solved: puzzle.cube.is_solved(),
+        coach: coach.mode().map(|mode| CoachCard {
+            mode,
+            finished: coach.finished,
+            stage: coach.stage,
+            text: coach.text.clone(),
+            praise: coach.praise.clone(),
+            take_back: coach.undo_first(),
+            showing: coach.showing,
+            has_turns: !coach.turns.is_empty(),
+        }),
+        explanation,
+        solution: game.thinking.map(|t| (playback.turns_total(), t.as_micros())),
+    };
+    if last.as_ref() == Some(&shown) {
+        return;
+    }
+
+    let (content, mut scroll) = content.into_inner();
+    let same_page = last.as_ref().is_some_and(|l| {
+        l.screen.tab == shown.screen.tab
+            && l.screen.topic == shown.screen.topic
+            // A new card at the top should be seen.
+            && l.coach.is_some() == shown.coach.is_some()
+            && l.activity == shown.activity
+    });
+    if !same_page {
+        scroll.y = 0.0;
+    }
+
+    commands.entity(*tabs).despawn_children().with_children(|p| draw_tabs(p, shown.screen.tab));
+    commands.entity(content).despawn_children().with_children(|p| match shown.screen.tab {
+        Tab::Play => draw_play(p, &shown, &save),
+        Tab::Learn => draw_learn(p, &shown),
+        Tab::Tutorial => draw_tutorial(p, &shown),
+        Tab::Scores => draw_scores(p, &shown, &save),
+    });
+    commands.entity(*footer).despawn_children().with_children(|p| {
+        let label = if shown.settings.sound { "Sound is on" } else { "Sound is off" };
+        button(p, label, Action::ToggleSound, Style::Quiet);
+        button(p, "Solved cube", Action::Reset, Style::Quiet);
+    });
+    *last = Some(shown);
+}
+
+fn draw_tabs(parent: &mut ChildSpawnerCommands, current: Tab) {
+    for (tab, label) in Tab::ALL {
+        let selected = tab == current;
+        parent
+            .spawn((
+                button_base(Action::Tab(tab), Style::Quiet),
+                Node {
+                    flex_grow: 1.0,
+                    padding: UiRect { top: px(9), bottom: px(10), ..default() },
+                    border: UiRect::bottom(px(3)),
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::top(px(8)),
+                    ..default()
+                },
+                BorderColor::all(if selected { theme::ACCENT } else { Color::NONE }),
+            ))
+            .with_child((
+                Text::new(label),
+                theme::font(15.0, if selected { 700 } else { 600 }),
+                TextColor(if selected { theme::TEXT } else { theme::MUTED }),
+                Pickable::IGNORE,
+            ));
+    }
+}
+
+fn title(parent: &mut ChildSpawnerCommands, text: &str) {
+    parent.spawn((Text::new(text), theme::title()));
+}
+
+/// Starts a new part of the page.
+fn heading(parent: &mut ChildSpawnerCommands, text: &str) {
+    parent.spawn((
+        Text::new(text),
+        theme::heading(),
+        Node { margin: UiRect::top(px(8)), ..default() },
+    ));
+}
+
+fn text(parent: &mut ChildSpawnerCommands, text: &str) {
+    parent.spawn((Text::new(text), theme::body()));
+}
+
+fn note(parent: &mut ChildSpawnerCommands, text: &str) {
+    parent.spawn((Text::new(text), theme::note()));
+}
+
+// --- Play --------------------------------------------------------------------
+
+fn draw_play(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
+    if let Some(coach) = &shown.coach {
+        draw_coach(parent, coach);
+    } else {
+        match &shown.activity {
+            Activity::Done(outcome) => draw_outcome(parent, outcome, shown.setup, save),
+            Activity::Computer => draw_solution(parent, shown),
+            _ => {}
+        }
+    }
+
+    heading(parent, "Set up a cube");
+    // Only one thing at a time should ask for attention.
+    let offered_above =
+        matches!(shown.activity, Activity::Done(_)) && shown.setup.board().is_some();
+    let fresh = matches!(shown.activity, Activity::Free | Activity::Done(_)) && !offered_above;
+    let random = if fresh && shown.coach.is_none() { Style::Primary } else { Style::Normal };
+    button(parent, "Random cube", Action::Setup(Setup::Random), random);
+    note(parent, "Or start from a pattern:");
+    parent
+        .spawn(Node {
+            display: Display::Grid,
+            grid_template_columns: RepeatedGridTrack::flex(3, 1.0),
+            column_gap: px(8),
+            row_gap: px(8),
+            ..default()
+        })
+        .with_children(|grid| {
+            for pattern in &patterns::PATTERNS {
+                let selected = shown.setup == Setup::Pattern(pattern);
+                draw_pattern(grid, pattern, selected);
+            }
+        });
+
+    let busy = matches!(shown.activity, Activity::Busy | Activity::Computer);
+    let unsolved = !busy && !shown.solved;
+    let guiding = shown.coach.as_ref().is_some_and(|c| c.mode != Mode::Hint);
+
+    heading(parent, "Solve it yourself");
+    note(parent, "Drag a tile to turn its layer, or press R, L, U, D, F or B.");
+    row(parent, |p| {
+        let hint = shown.coach.is_none() && unsolved;
+        button_if(p, "Hint", Action::Hint, Style::Normal, hint);
+        button_if(p, "Undo", Action::Undo, Style::Normal, shown.can_undo);
+        let (label, style) = if shown.settings.inspection {
+            ("Inspection on", Style::Selected)
+        } else {
+            ("Inspection off", Style::Normal)
+        };
+        button(p, label, Action::ToggleInspection, style);
+    });
+
+    heading(parent, "Let the computer solve it");
+    row(parent, |p| {
+        let enabled = unsolved && !guiding;
+        button_if(p, "Shortest", Action::Solve(Method::Shortest), Style::Normal, enabled);
+        button_if(p, "Layer by layer", Action::Solve(Method::LayerByLayer), Style::Normal, enabled);
+    });
+    draw_speed(parent, shown.settings.speed);
+}
+
+fn draw_speed(parent: &mut ChildSpawnerCommands, current: Speed) {
+    row(parent, |p| {
+        for speed in Speed::ALL {
+            let style = if speed == current { Style::Selected } else { Style::Normal };
+            button(p, speed.label(), Action::Speed(speed), style);
+        }
+    });
+}
+
+/// A button with a small picture of the pattern's front side.
+fn draw_pattern(
+    parent: &mut ChildSpawnerCommands,
+    pattern: &'static patterns::Pattern,
+    selected: bool,
+) {
+    let cube = Cube::from_sequence(&pattern.turns());
+    let style = if selected { Style::Selected } else { Style::Normal };
+    parent
+        .spawn((
+            button_base(Action::Setup(Setup::Pattern(pattern)), style),
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(4),
+                padding: UiRect { top: px(7), bottom: px(5), ..default() },
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            },
+        ))
+        .with_children(|button| {
+            button
+                .spawn((
+                    Node {
+                        display: Display::Grid,
+                        grid_template_columns: RepeatedGridTrack::px(3, 9.0),
+                        grid_template_rows: RepeatedGridTrack::px(3, 9.0),
+                        column_gap: px(2),
+                        row_gap: px(2),
+                        padding: UiRect::all(px(3)),
+                        border_radius: BorderRadius::all(px(4)),
+                        ..default()
+                    },
+                    BackgroundColor(theme::PLASTIC),
+                    Pickable::IGNORE,
+                ))
+                .with_children(|face| {
+                    for i in 0..9 {
+                        let color = cube.facelet(Face::F, i / 3, i % 3);
+                        face.spawn((
+                            Node { border_radius: BorderRadius::all(px(2)), ..default() },
+                            BackgroundColor(theme::sticker(color)),
+                            Pickable::IGNORE,
+                        ));
+                    }
+                });
+            button.spawn((
+                Text::new(pattern.name),
+                theme::font(13.0, 500),
+                TextColor(theme::TEXT),
+                Pickable::IGNORE,
+            ));
+        });
+}
+
+fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Setup, save: &Save) {
+    card(parent, |p| {
+        let headline = match (outcome.solver, outcome.place) {
+            (Solver::Human, Some(1)) => "New best time!",
+            (Solver::Human, _) => "Solved!",
+            _ => "The computer is done",
+        };
+        title(p, headline);
+        let result = format!("{} with {} moves", format_time(outcome.seconds), outcome.moves);
+        text(p, &result);
+        let id = setup.board().unwrap_or_default();
+        let board = save.board(id);
+        if outcome.assisted {
+            note(p, "Help or a pause was involved, so this one does not go on the list.");
+        } else if let Some(board) = board.filter(|_| outcome.solver == Solver::Human) {
+            draw_averages(p, board);
+        }
+        if let Some(best) = board.and_then(|b| b.human.first())
+            && outcome.solver != Solver::Human
+        {
+            note(p, &format!("Your best here is {}.", format_time(best.seconds)));
+        }
+        if setup.board().is_some() {
+            row(p, |p| {
+                let again = if setup == Setup::Random { "Next cube" } else { "Again" };
+                button(p, again, Action::Setup(setup), Style::Primary);
+                button(p, "High scores", Action::Tab(Tab::Scores), Style::Quiet);
+            });
+        }
+    });
+}
+
+fn draw_averages(parent: &mut ChildSpawnerCommands, board: &Board) {
+    let time = |t: Option<f32>| t.map_or("not yet".to_owned(), format_time);
+    parent
+        .spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() })
+        .with_children(|p| {
+            for (label, value) in [
+                ("Best", board.human.first().map(|e| e.seconds)),
+                ("Average of 5", board.average_of(5)),
+                ("Average of 12", board.average_of(12)),
+            ] {
+                p.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).with_children(
+                    |p| {
+                        note(p, label);
+                        p.spawn((Text::new(time(value)), theme::heading()));
+                    },
+                );
+            }
+        });
+}
+
+fn draw_solution(parent: &mut ChildSpawnerCommands, shown: &Shown) {
+    card(parent, |p| {
+        match &shown.explanation {
+            Some((heading, explanation)) => {
+                p.spawn((Text::new(heading), theme::heading()));
+                text(p, explanation);
+            }
+            None => {
+                title(p, "The computer is solving");
+            }
+        }
+        if let Some((turns, micros)) = shown.solution {
+            let thinking = if micros < 1000 {
+                "less than a thousandth of a second".to_owned()
+            } else {
+                format!("{:.2} seconds", micros as f64 / 1e6)
+            };
+            note(p, &format!("{turns} turns, found in {thinking}."));
+        }
+        button(p, "Stop", Action::Stop, Style::Raised);
+    });
+}
+
+// --- Coach -------------------------------------------------------------------
+
+fn draw_coach(parent: &mut ChildSpawnerCommands, coach: &CoachCard) {
+    if let Some(finished) = coach.finished {
+        return draw_coach_finished(parent, finished);
+    }
+    card(parent, |p| {
+        if let Some(praise) = &coach.praise {
+            p.spawn((Text::new(praise), theme::font(15.0, 700), TextColor(theme::GOOD)));
+        }
+        let name = match (coach.mode, coach.stage) {
+            (Mode::Lesson { chapter, .. }, _) => CHAPTERS[chapter].title.to_owned(),
+            (_, Some(stage)) => format!("Stage {}: {}", stage.number(), stage.title()),
+            _ => String::new(),
+        };
+        p.spawn((Text::new(name), theme::heading()));
+        text(p, &coach.text);
+        if let Some(turn) = coach.take_back {
+            p.spawn((
+                Text::new(format!(
+                    "That turn was not part of this step. Take it back with {turn}."
+                )),
+                theme::font(15.0, 600),
+                TextColor(theme::BAD),
+            ));
+        }
+        row(p, |p| {
+            if coach.has_turns {
+                let label = if coach.showing { "Watch the cube" } else { "Show me" };
+                button_if(p, label, Action::ShowStep, Style::Primary, !coach.showing);
+            }
+            let can_replan = coach.take_back.is_some()
+                && !matches!(coach.mode, Mode::Lesson { .. })
+                && coach.stage != Some(Stage::TwistCorners);
+            if can_replan {
+                button(p, "Go on from here", Action::Replan, Style::Quiet);
+            }
+            let stop = if coach.mode == Mode::Hint { "Hide hint" } else { "Stop" };
+            button(p, stop, Action::Stop, Style::Quiet);
+        });
+    });
+}
+
+fn draw_coach_finished(parent: &mut ChildSpawnerCommands, finished: Finished) {
+    card(parent, |p| match finished {
+        Finished::Cube => {
+            title(p, "You solved the cube!");
+            text(
+                p,
+                "That is the whole method. Do it a few more times with the coach, then try \
+                     one on your own in the Play tab. The Hint button is there if you get stuck.",
+            );
+            row(p, |p| {
+                let cross = Action::Chapter(CHAPTERS.len());
+                button(p, "Another one", cross, Style::Primary);
+                button(p, "Go to Play", Action::Setup(Setup::Random), Style::Raised);
+            });
+        }
+        Finished::Stage(stage) => {
+            title(p, &format!("{} done", stage.title()));
+            text(p, "Do it again until you no longer need the coach, or go on.");
+            row(p, |p| {
+                let again = Setup::Practice { stage, only: true };
+                button(p, "Once more", Action::Setup(again), Style::Raised);
+                if let Some(next) = next_chapter(finished) {
+                    let stage = Stage::ALL[next - CHAPTERS.len()];
+                    let practice = Setup::Practice { stage, only: true };
+                    button(p, "Next stage", Action::Setup(practice), Style::Primary);
+                }
+            });
+        }
+        Finished::Chapter(chapter) => {
+            title(p, &format!("{}: done", lessons::chapter_title(chapter)));
+            if let Some(next) = next_chapter(finished) {
+                let label = format!("Next: {}", lessons::chapter_title(next));
+                button(p, &label, Action::Chapter(next), Style::Primary);
+            }
+        }
+    });
+}
+
+// --- Tutorial ----------------------------------------------------------------
+
+fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
+    let coaching = shown.coach.as_ref().filter(|c| c.mode != Mode::Hint);
+    let next = shown.chapters.min(CHAPTER_COUNT - 1);
+    if let Some(coach) = coaching {
+        draw_coach(parent, coach);
+    } else if shown.activity == Activity::Busy {
+        card(parent, |p| {
+            text(p, "Mixing up a cube for you.");
+        });
+    } else {
+        title(parent, "Your first solve");
+        text(
+            parent,
+            "Ten short chapters, from the first turn to a solved cube. The coach watches your \
+             turns, lights up the pieces you need and tells you when something went wrong.",
+        );
+        let label = match shown.chapters {
+            0 => "Start".to_owned(),
+            done if done >= CHAPTER_COUNT => "Solve another cube with the coach".to_owned(),
+            _ => format!("Go on with: {}", lessons::chapter_title(next)),
+        };
+        let chapter = if shown.chapters >= CHAPTER_COUNT { CHAPTERS.len() } else { next };
+        button(parent, &label, Action::Chapter(chapter), Style::Primary);
+    }
+
+    let current = coaching.and_then(|coach| match coach.mode {
+        Mode::Lesson { chapter, .. } => Some(chapter),
+        _ => coach.stage.map(lessons::chapter_of),
+    });
+    let working = coaching.is_some_and(|coach| coach.finished.is_none());
+    heading(parent, "Chapters");
+    parent
+        .spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() })
+        .with_children(|list| {
+            for chapter in 0..CHAPTER_COUNT {
+                let is_current = current == Some(chapter);
+                let style = if is_current { Style::Selected } else { Style::Quiet };
+                let done = chapter < shown.chapters;
+                list.spawn((
+                    button_base(Action::Chapter(chapter), style),
+                    Node {
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Center,
+                        padding: UiRect::axes(px(12), px(8)),
+                        border_radius: BorderRadius::all(px(10)),
+                        ..default()
+                    },
+                ))
+                .with_children(|line| {
+                    line.spawn((
+                        Text::new(format!("{}. {}", chapter + 1, lessons::chapter_title(chapter))),
+                        theme::font(15.0, if is_current { 700 } else { 500 }),
+                        TextColor(theme::TEXT),
+                        Pickable::IGNORE,
+                    ));
+                    let (label, color) = match (is_current && working, done) {
+                        (true, _) => ("Now", theme::ACCENT),
+                        (_, true) => ("Done", theme::GOOD),
+                        _ => ("", theme::MUTED),
+                    };
+                    line.spawn((
+                        Text::new(label),
+                        theme::font(13.0, 700),
+                        TextColor(color),
+                        Pickable::IGNORE,
+                    ));
+                });
+            }
+        });
+}
+
+// --- Learn -------------------------------------------------------------------
+
+fn draw_learn(parent: &mut ChildSpawnerCommands, shown: &Shown) {
+    let Some(index) = shown.screen.topic else {
+        title(parent, "Learn");
+        text(
+            parent,
+            "Look things up and try them on the cube. For a guided start, open the Tutorial.",
+        );
+        for (i, topic) in TOPICS.iter().enumerate() {
+            parent
+                .spawn((
+                    button_base(Action::Topic(Some(i)), Style::Normal),
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        padding: UiRect::axes(px(14), px(9)),
+                        border_radius: BorderRadius::all(px(10)),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                ))
+                .with_children(|p| {
+                    p.spawn((Text::new(topic.title), theme::heading(), Pickable::IGNORE));
+                    p.spawn((Text::new(topic.summary), theme::note(), Pickable::IGNORE));
+                });
+        }
+        return;
+    };
+
+    let topic = &TOPICS[index];
+    parent.spawn(Node { margin: UiRect::left(px(-14)), ..default() }).with_children(|p| {
+        p.spawn((
+            button_base(Action::Topic(None), Style::Quiet),
+            button_layout(),
+            children![(
+                Text::new("All topics"),
+                theme::font(14.0, 600),
+                TextColor(theme::MUTED),
+                Pickable::IGNORE,
+            )],
+        ));
+    });
+    title(parent, topic.title);
+    for block in topic.blocks {
+        match block {
+            Block::Text(content) => text(parent, content),
+            Block::Heading(content) => heading(parent, content),
+            Block::PieceButtons => row(parent, |p| {
+                for (label, pieces) in [
+                    ("Centres", Pieces::Centers),
+                    ("Edges", Pieces::Edges),
+                    ("Corners", Pieces::Corners),
+                ] {
+                    let on = shown.screen.pieces == Some(pieces);
+                    let style = if on { Style::Selected } else { Style::Normal };
+                    button(p, label, Action::Pieces(pieces), style);
+                }
+            }),
+            Block::TurnButtons => draw_turn_buttons(parent),
+            Block::Demo { name, sequence, text } => {
+                draw_demo(parent, name, sequence, text, topic.yellow_up);
+            }
+            Block::Practice(stage) => {
+                let practice = Setup::Practice { stage: *stage, only: true };
+                button(parent, "Practise this stage", Action::Setup(practice), Style::Primary);
+            }
+            Block::Keys(keys) => draw_keys(parent, keys),
+        }
+    }
+    let demos = topic.blocks.iter().any(|b| matches!(b, Block::Demo { .. }));
+    if demos {
+        note(parent, "Speed of the demonstrations:");
+        draw_speed(parent, shown.settings.speed);
+    }
+}
+
+fn draw_turn_buttons(parent: &mut ChildSpawnerCommands) {
+    parent
+        .spawn(Node {
+            display: Display::Grid,
+            grid_template_columns: RepeatedGridTrack::flex(6, 1.0),
+            column_gap: px(6),
+            row_gap: px(6),
+            ..default()
+        })
+        .with_children(|grid| {
+            for suffix in ["", "'", "2"] {
+                for symbol in ["R", "L", "U", "D", "F", "B"] {
+                    turn_button(grid, &format!("{symbol}{suffix}"));
+                }
+            }
+            for name in ["M", "E", "S", "x", "y", "z"] {
+                turn_button(grid, name);
+            }
+        });
+}
+
+fn turn_button(parent: &mut ChildSpawnerCommands, name: &str) {
+    let turn: Turn = name.parse().expect("valid turn");
+    button(parent, name, Action::Turn(turn), Style::Normal);
+}
+
+fn draw_demo(
+    parent: &mut ChildSpawnerCommands,
+    name: &str,
+    sequence: &'static str,
+    explanation: &str,
+    yellow_up: bool,
+) {
+    card(parent, |p| {
+        p.spawn((Text::new(name), theme::heading()));
+        p.spawn((Text::new(sequence), theme::font(18.0, 700), TextColor(theme::ACCENT)));
+        text(p, explanation);
+        button(p, "Show it on the cube", Action::Demo { sequence, yellow_up }, Style::Raised);
+    });
+}
+
+fn draw_keys(parent: &mut ChildSpawnerCommands, keys: &[(&str, &str)]) {
+    parent
+        .spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(6), ..default() })
+        .with_children(|p| {
+            for (key, meaning) in keys {
+                p.spawn(Node { column_gap: px(12), ..default() }).with_children(|p| {
+                    p.spawn((
+                        Text::new(*key),
+                        theme::font(15.0, 700),
+                        TextColor(theme::TEXT),
+                        Node { width: px(158), flex_shrink: 0.0, ..default() },
+                    ));
+                    p.spawn((Text::new(*meaning), theme::body()));
+                });
+            }
+        });
+}
+
+// --- Scores ------------------------------------------------------------------
+
+fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
+    let current = shown.screen.board;
+    title(parent, "High scores");
+    parent
+        .spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(6), row_gap: px(6), ..default() })
+        .with_children(|p| {
+            let patterns = patterns::PATTERNS.iter().map(|p| (p.id, p.name));
+            for (id, name) in std::iter::once(("random", "Random cube")).chain(patterns) {
+                // Only what has results, so that the list stays short.
+                if id != "random" && id != current && save.board(id).is_none() {
+                    continue;
+                }
+                let style = if id == current { Style::Selected } else { Style::Normal };
+                p.spawn((
+                    button_base(Action::Board(id), style),
+                    Node { padding: UiRect::axes(px(12), px(7)), ..button_layout() },
+                    children![(
+                        Text::new(name),
+                        theme::font(14.0, 600),
+                        TextColor(theme::TEXT),
+                        Pickable::IGNORE,
+                    )],
+                ));
+            }
+        });
+
+    let empty = Board::default();
+    let board = save.board(current).unwrap_or(&empty);
+    heading(parent, "You");
+    if board.human.is_empty() {
+        text(parent, "No times yet. Set up this cube in the Play tab and solve it without help.");
+        let setup = patterns::by_id(current).map_or(Setup::Random, Setup::Pattern);
+        button(parent, "Set it up", Action::Setup(setup), Style::Primary);
+    } else {
+        card(parent, |p| draw_averages(p, board));
+        draw_table(parent, &board.human);
+    }
+    if !board.computer.is_empty() {
+        heading(parent, "Computer");
+        draw_table(parent, &board.computer);
+    }
+}
+
+fn draw_table(parent: &mut ChildSpawnerCommands, entries: &[Entry]) {
+    let cell = |p: &mut ChildSpawnerCommands, value: String, strong: bool, grow: f32| {
+        p.spawn((
+            Text::new(value),
+            theme::font(14.0, if strong { 700 } else { 500 }),
+            TextColor(if strong { theme::TEXT } else { theme::MUTED }),
+            TextLayout::no_wrap(),
+            Node { flex_grow: grow, flex_basis: px(0), ..default() },
+        ));
+    };
+    parent
+        .spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(7), ..default() })
+        .with_children(|table| {
+            for (i, entry) in entries.iter().enumerate() {
+                table.spawn(Node { column_gap: px(10), ..default() }).with_children(|p| {
+                    cell(p, format!("{}", i + 1), false, 0.35);
+                    cell(p, format_time(entry.seconds), true, 1.1);
+                    cell(p, format!("{} moves", entry.moves), false, 1.3);
+                    let last = match entry.solver {
+                        Solver::Human => format_date(entry.at),
+                        Solver::Shortest => "Shortest".to_owned(),
+                        Solver::LayerByLayer => "Layers".to_owned(),
+                    };
+                    cell(p, last, false, 1.5);
+                });
+            }
+        });
+}

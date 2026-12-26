@@ -1,0 +1,359 @@
+//! The 3D side: studio, camera, lights and the cube's meshes.
+
+use crate::puzzle::Puzzle;
+use crate::theme;
+use crate::view::View;
+use bevy::asset::{RenderAssetUsages, embedded_asset, load_embedded_asset};
+use bevy::camera::Viewport;
+use bevy::gltf::GltfAssetLabel;
+use bevy::light::{
+    CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster, NotShadowReceiver,
+};
+use bevy::pbr::generate::{GeneratorPipelines, RenderEnvironmentMap};
+use bevy::prelude::*;
+use bevy::render::render_resource::PipelineCache;
+use bevy::render::render_resource::{
+    Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+};
+use bevy::render::sync_world::SyncToRenderWorld;
+use bevy::render::view::Tonemapping;
+use bevy::render::{Render, RenderApp, RenderSystems};
+use bevy::window::PrimaryWindow;
+use cube::{Cube, Face, Rot, Vec3i};
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// Half the width of a cubie body, where the tiles sit (see art/build_assets.py).
+const TILE_OFFSET: f32 = 0.985 / 2.0;
+/// The floor leaves room for the cube to be turned any way without touching it.
+const FLOOR: f32 = -2.95;
+/// From the side of the key softbox, but higher, so that the shadow stays below
+/// the cube.
+const KEY_LIGHT: Vec3 = Vec3::new(-3.6, 10.0, 6.5);
+const REFLECTION_FACE: u32 = 256;
+static REFLECTIONS: &[u8] = include_bytes!("../assets/textures/studio.rgba16f");
+
+pub struct ScenePlugin;
+
+impl Plugin for ScenePlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "../assets/models/body.glb");
+        embedded_asset!(app, "../assets/models/tile.glb");
+        embedded_asset!(app, "../assets/models/core.glb");
+        embedded_asset!(app, "../assets/models/backdrop.glb");
+        app.init_resource::<Highlight>()
+            // Few, large texels make the shadow on the floor soft.
+            .insert_resource(DirectionalLightShadowMap { size: 512 })
+            .insert_resource(ClearColor(theme::BACKDROP))
+            .insert_resource(GlobalAmbientLight::NONE)
+            .add_systems(Startup, setup)
+            .add_systems(Update, (fit_viewport, use_reflections))
+            .add_systems(
+                PostUpdate,
+                (place_cube, apply_highlight).before(TransformSystems::Propagate),
+            );
+        let runs = FilterRuns::default();
+        app.insert_resource(runs.clone());
+        app.sub_app_mut(RenderApp)
+            .insert_resource(runs)
+            .add_systems(Render, count_filter_runs.in_set(RenderSystems::Cleanup));
+    }
+}
+
+/// Pieces to point out, by home cell. The rest of the cube is toned down.
+#[derive(Resource, Default, PartialEq)]
+pub struct Highlight(pub Option<HashSet<Vec3i>>);
+
+impl Highlight {
+    pub fn show(&mut self, pieces: &[Vec3i]) {
+        self.0 = (!pieces.is_empty()).then(|| pieces.iter().copied().collect());
+    }
+
+    /// The pieces of a step, and the centres, which every explanation refers to.
+    pub fn show_step(&mut self, pieces: &[Vec3i]) {
+        self.show(pieces);
+        if let Some(set) = &mut self.0 {
+            set.extend(Face::ALL.map(Face::normal));
+        }
+    }
+}
+
+#[derive(Component)]
+pub struct CubeRoot;
+
+#[derive(Component)]
+pub struct MainCamera;
+
+#[derive(Component)]
+struct CubieView(usize);
+
+#[derive(Component)]
+struct Tile {
+    home: Vec3i,
+    color: Face,
+}
+
+#[derive(Resource)]
+struct TileMaterials {
+    normal: [Handle<StandardMaterial>; 6],
+    dimmed: [Handle<StandardMaterial>; 6],
+}
+
+fn setup(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let mesh = |scene: Handle<Gltf>| -> Handle<Mesh> {
+        let path = scene.path().expect("loaded from a path").clone();
+        assets.load(GltfAssetLabel::Primitive { mesh: 0, primitive: 0 }.from_asset(path))
+    };
+    let body = mesh(load_embedded_asset!(&*assets, "../assets/models/body.glb"));
+    let tile = mesh(load_embedded_asset!(&*assets, "../assets/models/tile.glb"));
+    let core = mesh(load_embedded_asset!(&*assets, "../assets/models/core.glb"));
+    let backdrop = mesh(load_embedded_asset!(&*assets, "../assets/models/backdrop.glb"));
+
+    let plastic = materials.add(StandardMaterial {
+        base_color: theme::PLASTIC,
+        perceptual_roughness: 0.38,
+        ..default()
+    });
+    let mut tile_material = |color: Color| {
+        materials.add(StandardMaterial {
+            base_color: color,
+            perceptual_roughness: 0.30,
+            reflectance: 0.35,
+            ..default()
+        })
+    };
+    let normal = Face::ALL.map(|f| tile_material(theme::sticker(f)));
+    let dimmed = Face::ALL.map(|f| tile_material(theme::sticker_dimmed(f)));
+
+    commands.spawn((CubeRoot, Transform::default(), Visibility::default())).with_children(|root| {
+        root.spawn((Mesh3d(core), MeshMaterial3d(plastic.clone()), NotShadowReceiver));
+        for (index, cubie) in Cube::solved().cubies.iter().enumerate() {
+            root.spawn((
+                CubieView(index),
+                Mesh3d(body.clone()),
+                MeshMaterial3d(plastic.clone()),
+                // The shadow map is too coarse for the cube itself.
+                NotShadowReceiver,
+            ))
+            .with_children(|parent| {
+                for color in Face::ALL {
+                    let normal_axis = vec3(color.normal());
+                    if normal_axis.dot(vec3(cubie.home)) < 0.5 {
+                        continue;
+                    }
+                    parent.spawn((
+                        Tile { home: cubie.home, color },
+                        Mesh3d(tile.clone()),
+                        MeshMaterial3d(normal[color.index()].clone()),
+                        NotShadowReceiver,
+                        NotShadowCaster,
+                        Transform {
+                            translation: normal_axis * TILE_OFFSET,
+                            rotation: Quat::from_rotation_arc(Vec3::Y, normal_axis),
+                            ..default()
+                        },
+                    ));
+                }
+            });
+        }
+    });
+    commands.insert_resource(TileMaterials { normal, dimmed });
+
+    // Light from the surroundings would show faint bands on something this large
+    // and plain. Full occlusion keeps it off, and an even glow stands in for it.
+    let occluded = images.add(Image::new_fill(
+        Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        &[0, 0, 0, 255],
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    ));
+    commands.spawn((
+        Mesh3d(backdrop),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: theme::BACKDROP,
+            emissive: theme::BACKDROP.to_linear() * 0.40,
+            occlusion_texture: Some(occluded),
+            perceptual_roughness: 1.0,
+            reflectance: 0.0,
+            ..default()
+        })),
+        NotShadowCaster,
+        Transform::from_xyz(0.0, FLOOR, 0.0),
+    ));
+
+    commands.spawn((
+        DirectionalLight {
+            illuminance: 1700.0,
+            color: Color::srgb(1.0, 0.97, 0.93),
+            shadow_maps_enabled: true,
+            ..default()
+        },
+        Transform::from_translation(KEY_LIGHT).looking_at(Vec3::ZERO, Vec3::Y),
+        CascadeShadowConfigBuilder {
+            num_cascades: 1,
+            minimum_distance: 4.0,
+            maximum_distance: 34.0,
+            ..default()
+        }
+        .build(),
+    ));
+
+    // Keeps yellow yellow and white white on the sides that face the viewer.
+    commands.spawn((
+        DirectionalLight { illuminance: 2100.0, shadow_maps_enabled: false, ..default() },
+        Transform::from_xyz(5.0, 1.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
+    ));
+
+    commands.spawn((
+        MainCamera,
+        Camera3d::default(),
+        Camera { order: 0, ..default() },
+        Projection::from(PerspectiveProjection { fov: View::FOV, ..default() }),
+        Tonemapping::KhronosPbrNeutral,
+        Msaa::Sample4,
+        Transform::from_xyz(0.0, 0.0, 14.0),
+    ));
+    commands.spawn((
+        ReflectionFilter,
+        SyncToRenderWorld::default(),
+        GeneratedEnvironmentMapLight {
+            environment_map: images.add(reflections()),
+            intensity: 920.0,
+            ..default()
+        },
+    ));
+}
+
+/// Bevy blurs reflections for rough surfaces on the GPU, and does so again in
+/// every frame. This studio never changes, so the work happens on an entity of
+/// its own, which is gone as soon as the result is there.
+#[derive(Component)]
+struct ReflectionFilter;
+
+/// How many frames the filter has run for. Shared with the render world.
+#[derive(Resource, Clone, Default)]
+struct FilterRuns(Arc<AtomicU32>);
+
+fn count_filter_runs(
+    pipelines: Option<Res<GeneratorPipelines>>,
+    cache: Res<PipelineCache>,
+    filters: Query<(), With<RenderEnvironmentMap>>,
+    runs: Res<FilterRuns>,
+) {
+    let Some(p) = pipelines else { return };
+    let ready = [p.downsample_first, p.downsample_second, p.copy, p.radiance, p.irradiance]
+        .into_iter()
+        .all(|id| cache.get_compute_pipeline(id).is_some());
+    if ready && !filters.is_empty() {
+        runs.0.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+fn use_reflections(
+    mut commands: Commands,
+    filter: Query<(Entity, Ref<EnvironmentMapLight>), With<ReflectionFilter>>,
+    camera: Single<Entity, With<MainCamera>>,
+    runs: Res<FilterRuns>,
+) {
+    for (entity, result) in &filter {
+        if result.is_added() {
+            commands.entity(*camera).insert(EnvironmentMapLight {
+                diffuse_map: result.diffuse_map.clone(),
+                specular_map: result.specular_map.clone(),
+                ..*result
+            });
+        }
+        if runs.0.load(Ordering::Relaxed) > 5 {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// The studio's softboxes as a cubemap, rendered by Blender.
+fn reflections() -> Image {
+    let mut image = Image::new(
+        Extent3d { width: REFLECTION_FACE, height: REFLECTION_FACE, depth_or_array_layers: 6 },
+        TextureDimension::D2,
+        REFLECTIONS.to_vec(),
+        TextureFormat::Rgba16Float,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.texture_view_descriptor =
+        Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::Cube), ..default() });
+    image
+}
+
+pub fn vec3(v: Vec3i) -> Vec3 {
+    Vec3::new(v[0] as f32, v[1] as f32, v[2] as f32)
+}
+
+fn quat(rot: &Rot) -> Quat {
+    let column = |c: usize| Vec3::from_array(std::array::from_fn(|r| rot.0[r][c] as f32));
+    Quat::from_mat3(&Mat3::from_cols(column(0), column(1), column(2)))
+}
+
+/// Leaves the right side of the window to the panel.
+fn fit_viewport(
+    window: Single<&Window, (With<PrimaryWindow>, Changed<Window>)>,
+    mut camera: Single<&mut Camera, With<MainCamera>>,
+) {
+    let size = window.physical_size();
+    let panel = (theme::PANEL_WIDTH * window.scale_factor()) as u32;
+    let physical_size = UVec2::new(size.x.saturating_sub(panel).max(1), size.y.max(1));
+    if camera.viewport.as_ref().map(|v| v.physical_size) != Some(physical_size) {
+        camera.viewport = Some(Viewport { physical_size, ..default() });
+    }
+}
+
+fn place_cube(
+    puzzle: Res<Puzzle>,
+    view: Res<View>,
+    mut root: Single<&mut Transform, (With<CubeRoot>, Without<CubieView>, Without<MainCamera>)>,
+    mut camera: Single<&mut Transform, (With<MainCamera>, Without<CubieView>)>,
+    mut cubies: Query<(&CubieView, &mut Transform), Without<MainCamera>>,
+) {
+    if view.is_changed() {
+        root.rotation = view.rotation();
+        camera.translation = Vec3::new(0.0, -view.lift, view.distance);
+    }
+    if !puzzle.is_changed() {
+        return;
+    }
+    for (CubieView(index), mut transform) in &mut cubies {
+        let cubie = &puzzle.cube.cubies[*index];
+        let position = cubie.position();
+        let turning = match puzzle.active() {
+            Some(active) if active.contains(position) => active.rotation(),
+            _ => Quat::IDENTITY,
+        };
+        let target = Transform {
+            translation: turning * vec3(position),
+            rotation: turning * quat(&cubie.rot),
+            ..default()
+        };
+        // Untouched pieces keep their buffers on the GPU.
+        transform.set_if_neq(target);
+    }
+}
+
+fn apply_highlight(
+    highlight: Res<Highlight>,
+    materials: Res<TileMaterials>,
+    mut tiles: Query<(&Tile, &mut MeshMaterial3d<StandardMaterial>)>,
+) {
+    if !highlight.is_changed() {
+        return;
+    }
+    for (tile, mut material) in &mut tiles {
+        let shown = highlight.0.as_ref().is_none_or(|set| set.contains(&tile.home));
+        let set = if shown { &materials.normal } else { &materials.dimmed };
+        material.set_if_neq(MeshMaterial3d(set[tile.color.index()].clone()));
+    }
+}

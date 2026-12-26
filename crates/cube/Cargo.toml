@@ -1,0 +1,12 @@
+[package]
+name = "cube"
+description = "Rubik's Cube model, patterns, scrambles and two-phase solver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+fastrand = "2"
+
+[lints]
+workspace = true

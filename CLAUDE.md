@@ -60,18 +60,54 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-_Add your build and test commands here_
+```bash
+cargo run                       # the app, quick to build
+cargo test --workspace          # rules, solver, teaching method, app logic
+scripts/bundle.sh               # dist/RubicCube.app, optimised
+cargo run --release -p cube --example bench     # solver speed
+
+# Meshes, reflections and icon; sounds. The results are checked in.
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P art/build_assets.py
+python3 art/build_sounds.py
+```
+
+To check the app itself, drive it from a text file. It clicks, drags, types and
+takes screenshots; the commands are listed at the top of
+`crates/app/src/script.rs`. The window goes to a corner of the screen, lets
+clicks through and never moves the real pointer. Always set `RUBIC_SAVE`, or
+the test writes into the user's high scores.
 
 ```bash
-# Example:
-# npm install
-# npm test
+RUBIC_SCRIPT=steps.txt RUBIC_SAVE=/tmp/save.json cargo run --features script
 ```
+
+macOS does not draw windows that are fully covered or on a sleeping display, and
+Bevy does not update then: scripts stall and screenshots are black.
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+- `crates/cube`: no graphics, no dependencies on Bevy.
+  - `spatial.rs` is the cube as pieces in space, `cubie.rs` the compact form for
+    the solver, `turn.rs` turns and notation, `geometry.rs` axes and rotations.
+  - `solver.rs` finds short solutions, `method.rs` explains a solve step by step.
+- `crates/app`: the Bevy app. One frame runs in this order (see `main.rs`):
+  input and `actions.rs` → finished background jobs, playback, coach →
+  `puzzle.rs` moves layers and reports `TurnFinished` → `game.rs` (phases, clock,
+  scores) and `coach.rs` take note → view and highlights → UI.
+  - Every button and shortcut is an `Action`, handled in `actions::perform`.
+  - `ui/panel.rs` rebuilds the panel whenever `Shown` changes. Widgets hold no
+    state of their own.
+  - `lessons.rs` has the texts of Learn and of the first tutorial chapters.
+- `art`: scripts for Blender and for the sounds, output in `crates/app/assets`.
 
 ## Conventions & Patterns
 
-_Add your project-specific conventions here_
+- +x is right, +y up, +z front. `Turn::quarters` follows the right-hand rule
+  about the positive axis, so R is −1 about X.
+- The view turns the cube, not the camera. In Play, looking past a corner
+  renames the turns, so R is always the side the user sees on the right. While
+  something is being explained, the view springs back instead.
+- Purple is for surfaces because it is the one hue that is not on the cube.
+  Yellow marks the one next thing to do, never decoration.
+- Interface texts are plain British English, short, and name what the user sees.
+- Scores only count without help: set `game.assisted` for anything that helps.

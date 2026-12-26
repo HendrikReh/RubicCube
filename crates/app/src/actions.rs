@@ -1,0 +1,361 @@
+//! Everything a button or a shortcut can do, in one place.
+
+use crate::coach::{Coach, Finished, Mode};
+use crate::game::{self, Game, Jobs, Method, Phase, Setup};
+use crate::lessons::{CHAPTER_COUNT, CHAPTERS, Pieces};
+use crate::playback::Playback;
+use crate::puzzle::{By, Pace, Puzzle};
+use crate::save::{Save, Speed};
+use crate::scene::Highlight;
+use crate::sound::Sound;
+use crate::view::View;
+use bevy::input::ButtonState;
+use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::prelude::*;
+use bevy::time::Real;
+use cube::method::{self, Stage};
+use cube::{Cube, Turn, Vec3i, inverse_sequence, parse_sequence};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Play,
+    Learn,
+    Tutorial,
+    Scores,
+}
+
+impl Tab {
+    pub const ALL: [(Tab, &'static str); 4] = [
+        (Tab::Play, "Play"),
+        (Tab::Learn, "Learn"),
+        (Tab::Tutorial, "Tutorial"),
+        (Tab::Scores, "Scores"),
+    ];
+}
+
+#[derive(Component, Message, Clone, Copy, Debug, PartialEq)]
+pub enum Action {
+    Tab(Tab),
+    Setup(Setup),
+    Solve(Method),
+    Hint,
+    /// The coach makes the turns of the current step.
+    ShowStep,
+    Replan,
+    Undo,
+    Reset,
+    Stop,
+    PlayPause,
+    Forward,
+    Back,
+    Speed(Speed),
+    ToggleSound,
+    ToggleInspection,
+    Topic(Option<usize>),
+    Pieces(Pieces),
+    Turn(Turn),
+    Demo {
+        sequence: &'static str,
+        yellow_up: bool,
+    },
+    Chapter(usize),
+    Board(&'static str),
+}
+
+/// What the panel shows.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct Screen {
+    pub tab: Tab,
+    pub topic: Option<usize>,
+    pub pieces: Option<Pieces>,
+    pub demo: Option<&'static str>,
+    pub board: &'static str,
+}
+
+impl Default for Screen {
+    fn default() -> Self {
+        Screen { tab: Tab::Play, topic: None, pieces: None, demo: None, board: "random" }
+    }
+}
+
+pub fn shortcuts(
+    mut keys: MessageReader<KeyboardInput>,
+    held: Res<ButtonInput<KeyCode>>,
+    playback: Res<Playback>,
+    mut actions: MessageWriter<Action>,
+) {
+    let command = held.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight]);
+    for key in keys.read() {
+        if key.state != ButtonState::Pressed || key.repeat {
+            continue;
+        }
+        let action = match &key.logical_key {
+            Key::Character(c) if command => match c.to_lowercase().as_str() {
+                "z" => Action::Undo,
+                "1" => Action::Tab(Tab::Play),
+                "2" => Action::Tab(Tab::Learn),
+                "3" => Action::Tab(Tab::Tutorial),
+                "4" => Action::Tab(Tab::Scores),
+                _ => continue,
+            },
+            Key::Character(c) => match c.to_lowercase().as_str() {
+                "n" => Action::Setup(Setup::Random),
+                "h" => Action::Hint,
+                _ => continue,
+            },
+            Key::Backspace => Action::Undo,
+            Key::Escape => Action::Stop,
+            Key::Space if playback.is_loaded() => Action::PlayPause,
+            Key::ArrowRight if playback.is_loaded() => Action::Forward,
+            Key::ArrowLeft if playback.is_loaded() => Action::Back,
+            _ => continue,
+        };
+        actions.write(action);
+    }
+}
+
+pub fn perform(
+    mut actions: MessageReader<Action>,
+    time: Res<Time<Real>>,
+    mut screen: ResMut<Screen>,
+    mut game: ResMut<Game>,
+    mut jobs: ResMut<Jobs>,
+    mut puzzle: ResMut<Puzzle>,
+    mut playback: ResMut<Playback>,
+    mut coach: ResMut<Coach>,
+    mut save: ResMut<Save>,
+    mut pace: ResMut<Pace>,
+    mut sounds: MessageWriter<Sound>,
+) {
+    for &action in actions.read() {
+        match action {
+            Action::Tab(tab) => {
+                screen.tab = tab;
+                if tab == Tab::Scores
+                    && let Some(board) = game.setup.board()
+                {
+                    screen.board = board;
+                }
+            }
+
+            Action::Setup(setup) => {
+                coach.stop();
+                playback.clear();
+                puzzle.clear_queue();
+                screen.demo = None;
+                screen.pieces = None;
+                screen.tab = match setup {
+                    Setup::Practice { .. } => Tab::Tutorial,
+                    _ => Tab::Play,
+                };
+                game::begin(setup, &mut game, &mut jobs);
+            }
+            Action::Chapter(chapter) if chapter < CHAPTERS.len() => {
+                game.reset(&mut puzzle, &mut playback, Cube::solved());
+                screen.tab = Tab::Tutorial;
+                screen.demo = None;
+                screen.pieces = None;
+                coach.start_lesson(chapter);
+            }
+            Action::Chapter(chapter) if chapter < CHAPTER_COUNT => {
+                let stage = Stage::ALL[chapter - CHAPTERS.len()];
+                coach.stop();
+                playback.clear();
+                screen.demo = None;
+                screen.pieces = None;
+                screen.tab = Tab::Tutorial;
+                let setup = Setup::Practice { stage, only: false };
+                game::begin(setup, &mut game, &mut jobs);
+            }
+            Action::Chapter(_) => {}
+
+            Action::Solve(method) => {
+                let may_solve = game.accepts_turns() && !coach.is_guiding();
+                if may_solve && !puzzle.cube.is_solved() {
+                    coach.stop();
+                    playback.clear();
+                    game::solve(method, &mut game, &puzzle, &time);
+                }
+            }
+            Action::Hint => {
+                if coach.mode() == Some(Mode::Hint) || coach.is_guiding() {
+                    coach.showing = coach.finished.is_none();
+                } else if game.accepts_turns() && !puzzle.cube.is_solved() {
+                    playback.clear();
+                    game.assisted = true;
+                    coach.start_hint();
+                }
+            }
+            Action::ShowStep => coach.showing = coach.is_active() && coach.finished.is_none(),
+            Action::Replan => coach.replan(),
+            Action::Undo => game.undo(&mut puzzle),
+            Action::Reset => {
+                coach.stop();
+                screen.demo = None;
+                game.reset(&mut puzzle, &mut playback, Cube::solved());
+            }
+            Action::Stop => {
+                let guided = coach.is_guiding();
+                coach.stop();
+                playback.clear();
+                puzzle.clear_queue();
+                screen.demo = None;
+                if guided || matches!(game.phase, Phase::Computing | Phase::Computer) {
+                    game.abandon();
+                }
+            }
+
+            Action::PlayPause => {
+                if playback.is_finished() {
+                    if let (Some(sequence), Some(topic)) = (screen.demo, screen.topic) {
+                        let yellow_up = crate::lessons::TOPICS[topic].yellow_up;
+                        demo(sequence, yellow_up, &mut game, &mut puzzle, &mut playback);
+                    }
+                } else {
+                    playback.playing = !playback.playing;
+                    // A solve that was paused is not a time to compare.
+                    game.assisted = true;
+                }
+            }
+            Action::Forward | Action::Back => {
+                game.assisted = true;
+                playback.playing = false;
+                if puzzle.is_idle() {
+                    if action == Action::Forward {
+                        playback.step_forward(&mut puzzle);
+                    } else if playback.can_step_back() {
+                        playback.step_back(&mut puzzle);
+                        if matches!(game.phase, Phase::Done(_)) {
+                            game.phase = Phase::Computer;
+                        }
+                    }
+                }
+            }
+
+            Action::Speed(speed) => {
+                save.settings.speed = speed;
+                pace.computer = speed.seconds_per_turn();
+                save.store();
+            }
+            Action::ToggleSound => {
+                save.settings.sound = !save.settings.sound;
+                save.store();
+            }
+            Action::ToggleInspection => {
+                save.settings.inspection = !save.settings.inspection;
+                save.store();
+            }
+
+            Action::Topic(topic) => {
+                screen.topic = topic;
+                screen.pieces = None;
+            }
+            Action::Pieces(pieces) => {
+                screen.pieces = (screen.pieces != Some(pieces)).then_some(pieces);
+            }
+            Action::Turn(turn) => {
+                if game.accepts_turns() {
+                    puzzle.push(turn, By::Player);
+                }
+            }
+            Action::Demo { sequence, yellow_up } => {
+                coach.stop();
+                screen.demo = Some(sequence);
+                screen.pieces = None;
+                demo(sequence, yellow_up, &mut game, &mut puzzle, &mut playback);
+            }
+            Action::Board(board) => screen.board = board,
+        }
+        if !matches!(action, Action::Turn(_) | Action::Undo | Action::Forward | Action::Back) {
+            sounds.write(Sound::Tap);
+        }
+    }
+}
+
+/// Plays a sequence from the position it solves.
+fn demo(
+    sequence: &str,
+    yellow_up: bool,
+    game: &mut Game,
+    puzzle: &mut Puzzle,
+    playback: &mut Playback,
+) {
+    let turns = parse_sequence(sequence).expect("demos are valid");
+    let mut cube = Cube::solved();
+    if yellow_up {
+        cube = method::yellow_up(&cube);
+    }
+    cube.apply_all(&inverse_sequence(&turns));
+    game.reset(puzzle, playback, cube);
+    playback.load_turns(turns, true);
+}
+
+/// Lights up what the current explanation is about.
+pub fn point_out(
+    screen: Res<Screen>,
+    coach: Res<Coach>,
+    playback: Res<Playback>,
+    mut highlight: ResMut<Highlight>,
+) {
+    if !(screen.is_changed() || coach.is_changed() || playback.is_changed()) {
+        return;
+    }
+    let mut next = Highlight::default();
+    if coach.is_active() {
+        next.show_step(&coach.focus);
+    } else if playback.is_loaded() && !playback.is_finished() {
+        if let Some((_, group)) = playback.current() {
+            next.show_step(&group.focus);
+        }
+    } else if let (Tab::Learn, Some(pieces)) = (screen.tab, screen.pieces) {
+        let sides = match pieces {
+            Pieces::Centers => 1,
+            Pieces::Edges => 2,
+            Pieces::Corners => 3,
+        };
+        let cells: Vec<Vec3i> = Cube::solved()
+            .cubies
+            .iter()
+            .map(|c| c.home)
+            .filter(|home| home.iter().filter(|c| **c != 0).count() == sides)
+            .collect();
+        next.show(&cells);
+    }
+    highlight.set_if_neq(next);
+}
+
+/// Explanations say "in front" and "on the right", so the cube must not be left
+/// lying the other way round while one is on screen.
+pub fn hold_still(
+    screen: Res<Screen>,
+    coach: Res<Coach>,
+    playback: Res<Playback>,
+    game: Res<Game>,
+    mut view: ResMut<View>,
+) {
+    let explaining = coach.is_active()
+        || (playback.is_loaded() && game.phase == Phase::Idle)
+        || (matches!(screen.tab, Tab::Learn | Tab::Tutorial) && !game.clock_runs());
+    if !explaining {
+        if view.home.is_some() {
+            view.home = None;
+        }
+        return;
+    }
+    let home =
+        if coach.is_active() && coach.finished.is_none() { coach.side() } else { View::RIGHT };
+    if view.home != Some(home) {
+        view.home = Some(home);
+        view.look(home);
+    }
+}
+
+pub fn next_chapter(finished: Finished) -> Option<usize> {
+    let next = match finished {
+        Finished::Chapter(chapter) => chapter + 1,
+        Finished::Stage(stage) => crate::lessons::chapter_of(stage) + 1,
+        Finished::Cube => return None,
+    };
+    (next < CHAPTER_COUNT).then_some(next)
+}

@@ -1,0 +1,348 @@
+//! Drives the app from a text file, with the same events a mouse and keyboard
+//! send, and takes screenshots. Only built with `--features script`:
+//!
+//!     RUBIC_SCRIPT=steps.txt RUBIC_SAVE=/tmp/save.json cargo run --features script
+//!
+//! One command per line; positions are logical pixels in the window:
+//!
+//!     wait 1.5            until idle [seconds]
+//!     sleep 5             (waits, but lets the app save power meanwhile)
+//!     click x y           drag x1 y1 x2 y2 [seconds]
+//!     scroll x y amount   type RUr      (capital letters hold Shift)
+//!     key Space           press "label" (the button with that text)
+//!     size 960 640        shot file.png
+//!     log                 quit
+//!     terminate           (what Cmd-Q does)
+
+use crate::coach::Coach;
+use crate::game::{Game, Jobs};
+use crate::playback::Playback;
+use crate::puzzle::Puzzle;
+use crate::save::Save;
+use bevy::input::ButtonState;
+use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
+use bevy::prelude::*;
+use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use bevy::ui_widgets::Button;
+use bevy::window::{CursorMoved, CursorOptions, PrimaryWindow, WindowEvent, WindowLevel};
+use bevy::winit::{UpdateMode, WinitSettings};
+use std::collections::VecDeque;
+use std::path::PathBuf;
+
+pub fn save_file() -> Option<Save> {
+    let path = std::env::var_os("RUBIC_SAVE")?;
+    Some(Save::load_from(path.as_ref()))
+}
+
+/// A window that macOS keeps drawing without being in anyone's way: on top, in
+/// the corner, and clicks go through it.
+pub fn window_plugin(mut window: Window) -> WindowPlugin {
+    window.focused = false;
+    window.window_level = WindowLevel::AlwaysOnTop;
+    window.position = WindowPosition::At(IVec2::new(2540, 1300));
+    WindowPlugin {
+        primary_window: Some(window),
+        primary_cursor_options: Some(CursorOptions { hit_test: false, ..default() }),
+        ..default()
+    }
+}
+
+pub struct ScriptPlugin;
+
+impl Plugin for ScriptPlugin {
+    fn build(&self, app: &mut App) {
+        let Some(path) = std::env::var_os("RUBIC_SCRIPT") else { return };
+        let text = std::fs::read_to_string(&path).expect("script can be read");
+        let commands = text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(str::to_owned)
+            .collect();
+        // Everything about sound happens, except for the noise.
+        app.insert_resource(GlobalVolume::new(bevy::audio::Volume::SILENT));
+        app.insert_resource(Script {
+            commands,
+            wait: 0.0,
+            drag: None,
+            pressed: None,
+            asleep: false,
+            frames: Vec::new(),
+        })
+        .add_systems(Last, stay_awake)
+        .add_systems(First, run.after(bevy::ecs::message::MessageUpdateSystems));
+    }
+}
+
+#[derive(Resource)]
+struct Script {
+    commands: VecDeque<String>,
+    wait: f32,
+    drag: Option<Drag>,
+    pressed: Option<Vec2>,
+    asleep: bool,
+    /// Since the last `log`.
+    frames: Vec<f32>,
+}
+
+struct Drag {
+    from: Vec2,
+    to: Vec2,
+    time: f32,
+    duration: f32,
+}
+
+/// Events from a script do not wake up the app the way real ones do.
+fn stay_awake(script: Res<Script>, mut settings: ResMut<WinitSettings>) {
+    if !script.asleep {
+        settings.focused_mode = UpdateMode::Continuous;
+        settings.unfocused_mode = UpdateMode::Continuous;
+    }
+}
+
+fn run(world: &mut World) {
+    let dt = world.resource::<Time<bevy::time::Real>>().delta_secs();
+    world.resource_scope(|world, mut script: Mut<Script>| step(world, &mut script, dt));
+}
+
+fn step(world: &mut World, script: &mut Script, dt: f32) {
+    script.frames.push(dt * 1000.0);
+    if let Some(at) = script.pressed.take() {
+        button(world, at, ButtonState::Released);
+        return;
+    }
+    if let Some(drag) = &mut script.drag {
+        drag.time += dt;
+        let t = (drag.time / drag.duration).min(1.0);
+        let at = drag.from.lerp(drag.to, t);
+        move_to(world, at);
+        if t >= 1.0 {
+            script.pressed = Some(at);
+            script.drag = None;
+        }
+        return;
+    }
+    script.wait -= dt;
+    if script.wait > 0.0 {
+        return;
+    }
+    let Some(line) = script.commands.pop_front() else { return };
+    let mut words = line.split_whitespace();
+    let command = words.next().unwrap_or_default();
+    let rest: Vec<&str> = words.collect();
+    let number = |i: usize| rest.get(i).and_then(|s| s.parse::<f32>().ok());
+    let point = |i: usize| Vec2::new(number(i).expect("x"), number(i + 1).expect("y"));
+    script.wait = 0.05;
+    script.asleep = command == "sleep";
+    match command {
+        "wait" | "sleep" => script.wait = number(0).expect("seconds"),
+        "until" => {
+            let left = number(1).unwrap_or(30.0);
+            let idle = world.resource::<Puzzle>().is_idle()
+                && !world.resource::<Jobs>().is_busy()
+                && !world.resource::<Playback>().playing
+                && !world.resource::<Coach>().showing;
+            if !idle {
+                assert!(left > 0.0, "still busy");
+                script.commands.push_front(format!("until idle {}", left - 0.05));
+            }
+        }
+        "click" => {
+            move_to(world, point(0));
+            // The hover state needs a frame or two to catch up.
+            script.commands.push_front(format!("down {} {}", rest[0], rest[1]));
+        }
+        "down" => {
+            button(world, point(0), ButtonState::Pressed);
+            script.pressed = Some(point(0));
+        }
+        "press" => {
+            let label = line["press".len()..].trim().trim_matches('"').to_owned();
+            let at = find_button(world, &label).unwrap_or_else(|| panic!("no button {label:?}"));
+            script.commands.push_front(format!("click {} {}", at.x, at.y));
+        }
+        "drag" => {
+            move_to(world, point(0));
+            script.commands.push_front(format!("pull {}", rest.join(" ")));
+        }
+        "pull" => {
+            button(world, point(0), ButtonState::Pressed);
+            let duration = number(4).unwrap_or(0.25);
+            script.drag = Some(Drag { from: point(0), to: point(2), time: 0.0, duration });
+        }
+        "scroll" => {
+            move_to(world, point(0));
+            let window = window(world);
+            world.write_message(MouseWheel {
+                unit: MouseScrollUnit::Pixel,
+                x: 0.0,
+                y: number(2).expect("amount"),
+                window,
+                phase: bevy::input::touch::TouchPhase::Moved,
+            });
+        }
+        "type" => {
+            for c in rest.concat().chars() {
+                type_key(
+                    world,
+                    Key::Character(c.to_lowercase().to_string().into()),
+                    c.is_uppercase(),
+                );
+            }
+        }
+        "key" => {
+            let key = match rest[0] {
+                "Space" => Key::Space,
+                "Escape" => Key::Escape,
+                "Backspace" => Key::Backspace,
+                "Left" => Key::ArrowLeft,
+                "Right" => Key::ArrowRight,
+                other => panic!("unknown key {other}"),
+            };
+            type_key(world, key, false);
+        }
+        "size" => {
+            let entity = window(world);
+            let mut window = world.get_mut::<Window>(entity).expect("window");
+            window.resolution.set(rest[0].parse().unwrap(), rest[1].parse().unwrap());
+        }
+        "shot" => {
+            world.spawn(Screenshot::primary_window()).observe(save_to_disk(PathBuf::from(rest[0])));
+            script.wait = 0.4;
+        }
+        "log" => {
+            let mut frames = std::mem::take(&mut script.frames);
+            frames.sort_by(f32::total_cmp);
+            let at = |part: f32| frames[((frames.len() - 1) as f32 * part) as usize];
+            let frames =
+                format!("ms per frame {:.1}, 99% {:.1}, max {:.1}", at(0.5), at(0.99), at(1.0));
+            let playing = world.query::<&bevy::audio::AudioSink>().iter(world).len();
+            let players = world.query::<&bevy::audio::AudioPlayer>().iter(world).len();
+            let frames = format!("{frames} | sounds {playing}/{players}");
+            let game = world.resource::<Game>();
+            let coach = world.resource::<Coach>();
+            info!(
+                "{} | {:?} setup {:?} phase {:?} moves {} time {:.2} assisted {} solved {} | coach {:?} stage {:?} {}/{} back {:?} | {frames}",
+                rest.join(" "),
+                world.resource::<crate::actions::Screen>().tab,
+                game.setup,
+                game.phase,
+                game.moves,
+                game.reading(),
+                game.assisted,
+                world.resource::<Puzzle>().cube.is_solved(),
+                coach.mode(),
+                coach.stage,
+                coach.done,
+                coach.turns.len(),
+                coach.undo_first().map(|t| t.to_string()),
+            );
+        }
+        // Follows the coach: makes the turn it expects, as a user would.
+        "obey" => {
+            let count = number(0).unwrap_or(1.0) as usize;
+            let ready = world.resource::<Puzzle>().is_idle();
+            let expected = world.resource::<Coach>().expected();
+            if ready && let Some(turn) = expected {
+                world.resource_mut::<Puzzle>().push(turn, crate::puzzle::By::Player);
+            }
+            let left = if ready && expected.is_some() { count - 1 } else { count };
+            let over = world.resource::<Coach>().finished.is_some()
+                || !world.resource::<Coach>().is_active();
+            if left > 0 && !over {
+                script.commands.push_front(format!("obey {left}"));
+                script.wait = 0.0;
+            }
+        }
+        // Solves the cube through the game as if by hand, with the shortest way.
+        "solve" => {
+            let cube = world.resource::<Puzzle>().cube.clone();
+            let turns = cube::Solver::new().solve(&cube, cube::Limits::default()).turns;
+            for turn in turns {
+                world.resource_mut::<Puzzle>().push(turn, crate::puzzle::By::Player);
+            }
+        }
+        "quit" => {
+            world.write_message(AppExit::Success);
+        }
+        "terminate" => terminate(),
+        other => panic!("unknown command {other:?}"),
+    }
+}
+
+/// `[NSApp terminate:nil]`, which is what the Quit menu item sends. As there, it
+/// comes from the event loop and not from the middle of a frame.
+fn terminate() {
+    use std::ffi::{CStr, c_char, c_void};
+    #[link(name = "objc")]
+    unsafe extern "C" {
+        fn objc_getClass(name: *const c_char) -> *mut c_void;
+        fn sel_registerName(name: *const c_char) -> *mut c_void;
+        fn objc_msgSend();
+    }
+    type Send0 = unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void;
+    type Perform = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, bool);
+    let selector = |name: &CStr| unsafe { sel_registerName(name.as_ptr()) };
+    // Exclusive systems run on the main thread, as AppKit demands.
+    unsafe {
+        let send0: Send0 = std::mem::transmute(objc_msgSend as *const c_void);
+        let perform: Perform = std::mem::transmute(objc_msgSend as *const c_void);
+        let class = objc_getClass(c"NSApplication".as_ptr());
+        let app = send0(class, selector(c"sharedApplication"));
+        let later = selector(c"performSelectorOnMainThread:withObject:waitUntilDone:");
+        perform(app, later, selector(c"terminate:"), std::ptr::null_mut(), false);
+    }
+}
+
+fn window(world: &mut World) -> Entity {
+    world.query_filtered::<Entity, With<PrimaryWindow>>().single(world).expect("one window")
+}
+
+fn move_to(world: &mut World, position: Vec2) {
+    // Only an event: setting the position on the window would move the pointer of
+    // whoever is using this computer.
+    let event = CursorMoved { window: window(world), position, delta: None };
+    world.write_message(WindowEvent::CursorMoved(event.clone()));
+    world.write_message(event);
+}
+
+fn button(world: &mut World, _at: Vec2, state: ButtonState) {
+    let window = window(world);
+    let event = MouseButtonInput { button: MouseButton::Left, state, window };
+    world.write_message(WindowEvent::MouseButtonInput(event));
+    world.write_message(event);
+}
+
+fn type_key(world: &mut World, key: Key, shift: bool) {
+    let window = window(world);
+    let mut send = |key: Key, key_code: KeyCode, state: ButtonState| {
+        let event =
+            KeyboardInput { key_code, logical_key: key, state, text: None, repeat: false, window };
+        world.write_message(WindowEvent::KeyboardInput(event.clone()));
+        world.write_message(event);
+    };
+    if shift {
+        send(Key::Shift, KeyCode::ShiftLeft, ButtonState::Pressed);
+    }
+    send(key.clone(), KeyCode::F35, ButtonState::Pressed);
+    send(key, KeyCode::F35, ButtonState::Released);
+    if shift {
+        send(Key::Shift, KeyCode::ShiftLeft, ButtonState::Released);
+    }
+}
+
+/// Centre of the button with the given text, in logical pixels.
+fn find_button(world: &mut World, label: &str) -> Option<Vec2> {
+    let mut texts = world.query::<(&Text, &ChildOf)>();
+    let found: Vec<Entity> = texts
+        .iter(world)
+        .filter(|(text, _)| text.0 == label)
+        .map(|(_, parent)| parent.parent())
+        .collect();
+    let mut buttons = world.query_filtered::<(&ComputedNode, &UiGlobalTransform), With<Button>>();
+    found.into_iter().find_map(|entity| {
+        let (node, transform) = buttons.get(world, entity).ok()?;
+        (node.size().x > 0.0).then(|| transform.translation * node.inverse_scale_factor())
+    })
+}
