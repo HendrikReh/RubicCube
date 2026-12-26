@@ -17,7 +17,7 @@ mod view;
 
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
-use bevy::window::{PresentMode, WindowResolution};
+use bevy::window::{PresentMode, RawHandleWrapper, WindowResolution};
 use bevy::winit::{UpdateMode, WinitSettings};
 use std::time::Duration;
 
@@ -65,6 +65,7 @@ fn main() -> AppExit {
     .init_resource::<view::Hand>()
     .init_resource::<view::View>()
     .add_systems(Startup, game::warm_up_solver)
+    .add_systems(Update, keep_window)
     .add_systems(
         Update,
         (
@@ -134,5 +135,15 @@ fn save_power(
     if settings.focused_mode != mode || settings.unfocused_mode != mode {
         settings.focused_mode = mode;
         settings.unfocused_mode = mode;
+    }
+}
+
+/// Holds on to the window until the process ends. When quitting, the render
+/// thread may otherwise be the last to let go of it. macOS closes windows on the
+/// main thread only, which is waiting for the render thread by then, and the app
+/// would hang (Bevy 0.20).
+fn keep_window(windows: Query<&RawHandleWrapper, Added<RawHandleWrapper>>) {
+    for window in &windows {
+        std::mem::forget(window.clone());
     }
 }

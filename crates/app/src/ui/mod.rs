@@ -8,6 +8,7 @@ mod widgets;
 use crate::theme;
 use bevy::asset::embedded_asset;
 use bevy::camera::CameraOutputMode;
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::prelude::*;
 use bevy::render::render_resource::BlendState;
 
@@ -48,7 +49,12 @@ impl Plugin for UiPlugin {
                     hud::update_timer,
                     hud::update_labels,
                 )
-                    .before(bevy::ui::UiSystems::Prepare),
+                    .before(bevy::ui::UiSystems::Prepare)
+                    // Bevy puts neither of these after Prepare. Too late for them,
+                    // new widgets are drawn below the panel or not at all for
+                    // one frame, and the panel flickers.
+                    .before(bevy::ui::UiSystems::Stack)
+                    .before(VisibilitySystems::VisibilityPropagate),
             )
             .add_systems(PostUpdate, widgets::paint.after(panel::rebuild).after(about::toggle))
             .add_systems(PostUpdate, hud::report_size.after(bevy::ui::UiSystems::Layout));
