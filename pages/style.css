@@ -14,6 +14,8 @@
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 24px; -webkit-text-size-adjust: 100%; }
+/* The guide is long. Gliding through it takes too long. */
+html:has(.guide) { scroll-behavior: auto; }
 body { margin: 0; background: var(--night); color: var(--text); font: 18px/1.6 var(--type); }
 img, video { display: block; max-width: 100%; height: auto; }
 h1, h2, h3 { line-height: 1.12; margin: 0; text-wrap: balance; }
