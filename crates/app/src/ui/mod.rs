@@ -1,10 +1,12 @@
-//! The 2D side: panel, timer and the turns being made.
+//! The 2D side: panel, timer, the turns being made and the About dialog.
 
+mod about;
 mod hud;
 mod panel;
 mod widgets;
 
 use crate::theme;
+use bevy::asset::embedded_asset;
 use bevy::camera::CameraOutputMode;
 use bevy::prelude::*;
 use bevy::render::render_resource::BlendState;
@@ -29,16 +31,26 @@ fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
 
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
+        embedded_asset!(app, "../../assets/textures/icon.png");
         app.add_observer(widgets::activate)
             .add_observer(widgets::scroll)
-            .add_systems(Startup, (load_font, camera, hud::spawn, panel::spawn).chain())
+            .add_systems(
+                Startup,
+                (load_font, camera, hud::spawn, panel::spawn, about::prepare).chain(),
+            )
             .add_systems(Update, widgets::send_scroll)
             .add_systems(
                 PostUpdate,
-                (panel::rebuild, hud::update_strip, hud::update_timer, hud::update_labels)
+                (
+                    panel::rebuild,
+                    about::toggle,
+                    hud::update_strip,
+                    hud::update_timer,
+                    hud::update_labels,
+                )
                     .before(bevy::ui::UiSystems::Prepare),
             )
-            .add_systems(PostUpdate, widgets::paint.after(panel::rebuild))
+            .add_systems(PostUpdate, widgets::paint.after(panel::rebuild).after(about::toggle))
             .add_systems(PostUpdate, hud::report_size.after(bevy::ui::UiSystems::Layout));
     }
 }

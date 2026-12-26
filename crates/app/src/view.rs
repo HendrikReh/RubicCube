@@ -3,6 +3,7 @@
 //! The cube turns in front of a fixed camera, like a cube held in the hand, so
 //! the studio's reflections glide over the tiles.
 
+use crate::actions::Screen;
 use crate::coach::Coach;
 use crate::game::Game;
 use crate::playback::Playback;
@@ -277,6 +278,7 @@ pub fn zoom(
     mut wheel: MessageReader<MouseWheel>,
     cursor: Res<Cursor>,
     camera: Single<&Camera, With<MainCamera>>,
+    screen: Res<Screen>,
     mut view: ResMut<View>,
 ) {
     for event in wheel.read() {
@@ -284,7 +286,7 @@ pub fn zoom(
             .0
             .zip(camera.logical_viewport_rect())
             .is_some_and(|(cursor, rect)| rect.contains(cursor));
-        if over_scene {
+        if over_scene && !screen.about {
             let amount = match event.unit {
                 MouseScrollUnit::Line => event.y * 0.5,
                 MouseScrollUnit::Pixel => event.y * 0.02,
@@ -300,12 +302,16 @@ pub fn keyboard(
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
     game: Res<Game>,
+    screen: Res<Screen>,
     mut puzzle: ResMut<Puzzle>,
 ) {
     let command = held.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight]);
     let shift = held.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     for key in keys.read() {
-        if key.state != ButtonState::Pressed || key.repeat || command || !game.accepts_turns() {
+        if key.state != ButtonState::Pressed || key.repeat || command {
+            continue;
+        }
+        if screen.about || !game.accepts_turns() {
             continue;
         }
         let Key::Character(typed) = &key.logical_key else { continue };

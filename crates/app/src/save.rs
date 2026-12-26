@@ -7,6 +7,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// In the user's home folder.
+pub const FOLDER: &str = "Library/Application Support/RubicCube";
+
 const BOARD_SIZE: usize = 10;
 /// Enough for an average of 12 and some history.
 const RECENT_SIZE: usize = 100;
@@ -98,9 +101,7 @@ impl Save {
     /// name instead of being overwritten.
     pub fn load() -> Save {
         match std::env::home_dir() {
-            Some(home) => {
-                Save::load_from(&home.join("Library/Application Support/RubicCube/save.json"))
-            }
+            Some(home) => Save::load_from(&home.join(FOLDER).join("save.json")),
             None => Save::default(),
         }
     }

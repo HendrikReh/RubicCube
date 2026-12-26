@@ -97,6 +97,8 @@ Bevy does not update then: scripts stall and screenshots are black.
   - Every button and shortcut is an `Action`, handled in `actions::perform`.
   - `ui/panel.rs` rebuilds the panel whenever `Shown` changes. Widgets hold no
     state of their own.
+  - `ui/about.rs` is the About dialog. Version and copyright are set in the
+    workspace `Cargo.toml`; `build.rs` adds the commit and the tool versions.
   - `lessons.rs` has the texts of Learn and of the first tutorial chapters.
 - `art`: scripts for Blender and for the sounds, output in `crates/app/assets`.
 

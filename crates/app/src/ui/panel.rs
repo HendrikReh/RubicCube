@@ -189,6 +189,7 @@ pub fn rebuild(
     commands.entity(*footer).despawn_children().with_children(|p| {
         let label = if shown.settings.sound { "Sound is on" } else { "Sound is off" };
         button(p, label, Action::ToggleSound, Style::Quiet);
+        button(p, "About", Action::About(true), Style::Quiet);
         button(p, "Solved cube", Action::Reset, Style::Quiet);
     });
     *last = Some(shown);

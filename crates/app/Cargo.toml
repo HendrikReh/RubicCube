@@ -1,9 +1,12 @@
 [package]
 name = "rubiccube"
-description = "Rubik's Cube simulator for Apple silicon"
+# Also the line below the name in the About dialog.
+description = "A 3D Rubik's Cube for Apple silicon Macs, to play with, race against and learn on."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
 
 [features]
 # Lets a script press buttons and take screenshots; see src/script.rs.
@@ -31,6 +34,7 @@ features = [
     "bluenoise_texture",
     "custom_cursor",
     "multi_threaded",
+    "png",
     "reflect_auto_register",
     "std",
     "system_font_discovery",

@@ -195,6 +195,7 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
             let key = match rest[0] {
                 "Space" => Key::Space,
                 "Escape" => Key::Escape,
+                "Enter" => Key::Enter,
                 "Backspace" => Key::Backspace,
                 "Left" => Key::ArrowLeft,
                 "Right" => Key::ArrowRight,
@@ -223,9 +224,10 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
             let game = world.resource::<Game>();
             let coach = world.resource::<Coach>();
             info!(
-                "{} | {:?} setup {:?} phase {:?} moves {} time {:.2} assisted {} solved {} | coach {:?} stage {:?} {}/{} back {:?} | {frames}",
+                "{} | {:?} about {} setup {:?} phase {:?} moves {} time {:.2} assisted {} solved {} | coach {:?} stage {:?} {}/{} back {:?} | {frames}",
                 rest.join(" "),
                 world.resource::<crate::actions::Screen>().tab,
+                world.resource::<crate::actions::Screen>().about,
                 game.setup,
                 game.phase,
                 game.moves,

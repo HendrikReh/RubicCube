@@ -61,9 +61,11 @@ pub enum Action {
     },
     Chapter(usize),
     Board(&'static str),
+    /// Opens or closes the dialog.
+    About(bool),
 }
 
-/// What the panel shows.
+/// What the panel shows, and whether the About dialog is over it.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Screen {
     pub tab: Tab,
@@ -71,11 +73,19 @@ pub struct Screen {
     pub pieces: Option<Pieces>,
     pub demo: Option<&'static str>,
     pub board: &'static str,
+    pub about: bool,
 }
 
 impl Default for Screen {
     fn default() -> Self {
-        Screen { tab: Tab::Play, topic: None, pieces: None, demo: None, board: "random" }
+        Screen {
+            tab: Tab::Play,
+            topic: None,
+            pieces: None,
+            demo: None,
+            board: "random",
+            about: false,
+        }
     }
 }
 
@@ -83,6 +93,7 @@ pub fn shortcuts(
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
     playback: Res<Playback>,
+    screen: Res<Screen>,
     mut actions: MessageWriter<Action>,
 ) {
     let command = held.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight]);
@@ -91,6 +102,8 @@ pub fn shortcuts(
             continue;
         }
         let action = match &key.logical_key {
+            Key::Escape | Key::Enter if screen.about => Action::About(false),
+            _ if screen.about => continue,
             Key::Character(c) if command => match c.to_lowercase().as_str() {
                 "z" => Action::Undo,
                 "1" => Action::Tab(Tab::Play),
@@ -266,6 +279,7 @@ pub fn perform(
                 demo(sequence, yellow_up, &mut game, &mut puzzle, &mut playback);
             }
             Action::Board(board) => screen.board = board,
+            Action::About(open) => screen.about = open,
         }
         if !matches!(action, Action::Turn(_) | Action::Undo | Action::Forward | Action::Back) {
             sounds.write(Sound::Tap);

@@ -73,6 +73,13 @@ pub fn button_base(action: Action, style: Style) -> impl Bundle {
     (action, Button, ActivateOnPress, Hovered::default(), look, BackgroundColor(look.normal))
 }
 
+/// Darkens what is behind a dialog. A click on it does `action`.
+pub fn shade(action: Action) -> impl Bundle {
+    let color = Color::BLACK.with_alpha(0.55);
+    let look = Look { normal: color, hovered: color, pressed: color };
+    (action, Button, ActivateOnPress, Hovered::default(), look, BackgroundColor(color))
+}
+
 pub fn button_layout() -> Node {
     Node {
         padding: UiRect::axes(px(14), px(9)),

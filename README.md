@@ -7,6 +7,8 @@ Bevy; the models, the studio lighting and the icon are made with Blender.
 ## Run it
 
 ```bash
+git clone https://github.com/HendrikReh/RubicCube
+cd RubicCube
 scripts/bundle.sh
 open dist/RubicCube.app
 ```
@@ -53,6 +55,10 @@ that was paused, does not count.
 | Delete | Take a turn back |
 | Esc | Stop |
 
+About, at the bottom of the panel, shows the version, what the app is made with
+and runs on, where it keeps your scores, and the copyright. Version, copyright
+and licence note come from `Cargo.toml`.
+
 Scores and settings are in
 `~/Library/Application Support/RubicCube/save.json`.
 
@@ -68,3 +74,10 @@ For Apple silicon in particular: everything is compiled for the M1 and later
 (`.cargo/config.toml`), the solver runs six searches in parallel with a priority
 that puts them on the performance cores, rendering uses Metal, and the app
 draws only when something moves. When idle it uses a few percent of one core.
+
+## Licence
+
+The [RubicCube Noncommercial License](LICENSE) permits personal use,
+modification and noncommercial sharing of the code, the models, the sounds and
+the texts. Commercial use requires separate permission. The libraries the app is
+built with keep their own licences.
