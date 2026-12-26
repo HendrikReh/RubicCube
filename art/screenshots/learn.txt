@@ -1,0 +1,41 @@
+wait 4
+press "Tutorial"
+~
+shot tutorial.png
+press "4. White cross"
+~
+until idle 20
+wait 0.5
+obey 2
+until idle 10
+wait 1.0
+shot coach.png
+type u
+wait 1
+shot mistake.png
+press "Stop"
+press "Solved cube"
+press "Learn"
+~
+wait 0.5
+shot learn.png
+press "How the cube works"
+press "Corners"
+~
+wait 0.8
+shot corners.png
+press "Edges"
+~
+wait 0.8
+shot edges.png
+press "Centres"
+~
+wait 0.8
+shot centres.png
+press "All topics"
+press "3. Middle layer"
+press "Show it on the cube"
+~
+wait 1.1
+shot demo.png
+quit

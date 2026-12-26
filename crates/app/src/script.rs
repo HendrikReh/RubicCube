@@ -11,6 +11,8 @@
 //!     scroll x y amount   type RUr      (capital letters hold Shift)
 //!     key Space           press "label" (the button with that text)
 //!     size 960 640        shot file.png
+//!     film folder 30      cut           (a picture of every frame, and the end of that)
+//!     solve [seconds]     turns seconds R U2 F'       (as if by hand, at that pace)
 //!     log                 quit
 //!     terminate           (what Cmd-Q does)
 
@@ -24,11 +26,13 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use bevy::time::TimeUpdateStrategy;
 use bevy::ui_widgets::Button;
 use bevy::window::{CursorMoved, CursorOptions, PrimaryWindow, WindowEvent, WindowLevel};
 use bevy::winit::{UpdateMode, WinitSettings};
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::time::Duration;
 
 pub fn save_file() -> Option<Save> {
     let path = std::env::var_os("RUBIC_SAVE")?;
@@ -69,6 +73,7 @@ impl Plugin for ScriptPlugin {
             pressed: None,
             asleep: false,
             frames: Vec::new(),
+            film: None,
         })
         .add_systems(Last, stay_awake)
         .add_systems(First, run.after(bevy::ecs::message::MessageUpdateSystems));
@@ -84,6 +89,8 @@ struct Script {
     asleep: bool,
     /// Since the last `log`.
     frames: Vec<f32>,
+    /// Where pictures go while filming, and how many there are.
+    film: Option<(PathBuf, usize)>,
 }
 
 struct Drag {
@@ -108,6 +115,11 @@ fn run(world: &mut World) {
 
 fn step(world: &mut World, script: &mut Script, dt: f32) {
     script.frames.push(dt * 1000.0);
+    if let Some((folder, count)) = &mut script.film {
+        *count += 1;
+        let file = folder.join(format!("{count:05}.png"));
+        world.spawn(Screenshot::primary_window()).observe(save_to_disk(file));
+    }
     if let Some(at) = script.pressed.take() {
         button(world, at, ButtonState::Released);
         return;
@@ -212,6 +224,18 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
             world.spawn(Screenshot::primary_window()).observe(save_to_disk(PathBuf::from(rest[0])));
             script.wait = 0.4;
         }
+        // Every frame counts as equally long, however long the picture takes.
+        "film" => {
+            let folder = PathBuf::from(rest[0]);
+            std::fs::create_dir_all(&folder).expect("folder for the film");
+            script.film = Some((folder, 0));
+            let frame = Duration::from_secs_f32(1.0 / number(1).unwrap_or(30.0));
+            world.insert_resource(TimeUpdateStrategy::ManualDuration(frame));
+        }
+        "cut" => {
+            script.film = None;
+            world.insert_resource(TimeUpdateStrategy::Automatic);
+        }
         "log" => {
             let mut frames = std::mem::take(&mut script.frames);
             frames.sort_by(f32::total_cmp);
@@ -261,8 +285,16 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
         "solve" => {
             let cube = world.resource::<Puzzle>().cube.clone();
             let turns = cube::Solver::new().solve(&cube, cube::Limits::default()).turns;
-            for turn in turns {
-                world.resource_mut::<Puzzle>().push(turn, crate::puzzle::By::Player);
+            let pace = number(0).unwrap_or(0.0);
+            script.commands.push_front(format!("turns {pace} {}", cube::format_sequence(&turns)));
+            script.wait = 0.0;
+        }
+        "turns" => {
+            let turn = rest[1].parse().expect("a turn");
+            world.resource_mut::<Puzzle>().push(turn, crate::puzzle::By::Player);
+            script.wait = number(0).expect("seconds");
+            if rest.len() > 2 {
+                script.commands.push_front(format!("turns {} {}", rest[0], rest[2..].join(" ")));
             }
         }
         "quit" => {

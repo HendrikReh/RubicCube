@@ -1,0 +1,61 @@
+wait 4
+press "Solved cube"
+~
+wait 0.8
+film turn-r 60
+type r
+wait 0.35
+cut
+wait 0.3
+press "Solved cube"
+~
+wait 0.8
+film turn-l 60
+type l
+wait 0.35
+cut
+wait 0.3
+press "Solved cube"
+~
+wait 0.8
+film turn-u 60
+type u
+wait 0.35
+cut
+wait 0.3
+press "Solved cube"
+~
+wait 0.8
+film turn-d 60
+type d
+wait 0.35
+cut
+wait 0.3
+press "Solved cube"
+~
+wait 0.8
+film turn-f 60
+type f
+wait 0.35
+cut
+wait 0.3
+press "Solved cube"
+~
+wait 0.8
+film turn-b 60
+type b
+wait 0.35
+cut
+wait 0.3
+press "Solved cube"
+wait 0.8
+film drag 30
+drag 300 340 420 385 1.2
+wait 0.1
+cut
+press "Solved cube"
+wait 1
+film look 30
+drag 120 700 330 600 1.2
+cut
+quit

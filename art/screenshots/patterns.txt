@@ -1,0 +1,62 @@
+wait 4
+press "Checkerboard"
+~
+until idle 20
+wait 0.4
+shot pattern-checkerboard.png
+press "Six spots"
+~
+until idle 20
+wait 0.4
+shot pattern-six-spots.png
+press "Four spots"
+~
+until idle 20
+wait 0.4
+shot pattern-four-spots.png
+press "Tetris"
+~
+until idle 20
+wait 0.4
+shot pattern-tetris.png
+press "Twister"
+~
+until idle 20
+wait 0.4
+shot pattern-twister.png
+press "Anaconda"
+~
+until idle 20
+wait 0.4
+shot pattern-anaconda.png
+press "Crosses"
+~
+until idle 20
+wait 0.4
+shot pattern-crosses.png
+press "Cube in cube"
+~
+until idle 20
+wait 0.4
+shot pattern-cube-in-cube.png
+press "Nested cubes"
+~
+until idle 20
+wait 0.4
+shot pattern-nested-cubes.png
+press "Stripes"
+~
+until idle 20
+wait 0.4
+shot pattern-stripes.png
+press "Wire"
+~
+until idle 20
+wait 0.4
+shot pattern-wire.png
+press "Superflip"
+~
+until idle 20
+wait 0.4
+shot pattern-superflip.png
+quit

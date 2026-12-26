@@ -1,0 +1,22 @@
+wait 4
+press "Solved cube"
+~
+wait 1.5
+film film-mix 30
+wait 0.6
+press "Random cube"
+~
+until idle 20
+wait 0.5
+cut
+film film-solve 30
+wait 0.5
+press "Shortest"
+~
+until idle 30
+wait 1.8
+press "Solved cube"
+~
+wait 0.6
+cut
+quit

@@ -1,0 +1,61 @@
+wait 4
+press "Scores"
+~
+shot scores.png
+press "Play"
+press "Random cube"
+~
+until idle 20
+turns 1.1 R U2 F' L D2 B' U
+turns 0.1 R
+shot window.png
+press "Random cube"
+~
+until idle 20
+turns 0.5 R F'
+until idle 5
+press "Hint"
+~
+wait 1.2
+shot hint.png
+press "Hide hint"
+press "Checkerboard"
+~
+until idle 20
+wait 0.6
+turns 1.5 M E S M E S
+until idle 10
+wait 0.8
+shot solved.png
+press "Random cube"
+~
+until idle 20
+press "Shortest"
+~
+wait 2.6
+shot shortest.png
+press "Stop"
+press "Random cube"
+~
+until idle 20
+press "Layer by layer"
+~
+wait 7.0
+shot layers-1.png
+wait 5.0
+shot layers-2.png
+wait 5.3
+shot layers-3.png
+wait 7.1
+shot layers-4.png
+press "Stop"
+press "Inspection off"
+press "Random cube"
+~
+until idle 20
+wait 3.4
+shot inspection.png
+press "About"
+~
+shot about.png
+quit
