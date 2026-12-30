@@ -1,6 +1,6 @@
 //! Everything a button or a shortcut can do, in one place.
 
-use crate::coach::{Coach, Finished, Mode};
+use crate::coach::{Coach, Finished};
 use crate::game::{self, Game, Jobs, Method, Phase, Setup};
 use crate::lessons::{CHAPTER_COUNT, CHAPTERS, Pieces};
 use crate::playback::Playback;
@@ -200,15 +200,15 @@ pub fn perform(
                 }
             }
             Action::Hint => {
-                if coach.mode() == Some(Mode::Hint) || coach.is_guiding() {
-                    coach.showing = coach.finished.is_none();
+                if coach.is_active() {
+                    coach.show_step();
                 } else if game.accepts_turns() && !puzzle.cube.is_solved() {
                     playback.clear();
                     game.assisted = true;
                     coach.start_hint();
                 }
             }
-            Action::ShowStep => coach.showing = coach.is_active() && coach.finished.is_none(),
+            Action::ShowStep => coach.show_step(),
             Action::Replan => coach.replan(),
             Action::Undo => game.undo(&mut puzzle),
             Action::Reset => {

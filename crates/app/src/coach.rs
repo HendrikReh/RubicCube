@@ -118,6 +118,11 @@ impl Coach {
         self.undo_first().or(self.partial).or_else(|| self.turns.get(self.done).copied())
     }
 
+    /// Looking around and choosing any turn are left to the player.
+    pub fn show_step(&mut self) {
+        self.showing = !self.needs_step && self.finished.is_none() && self.expected().is_some();
+    }
+
     /// Where to look from: the side on which the turns of this step happen.
     pub fn side(&self) -> Vec2 {
         let turns = |layers| {
@@ -213,13 +218,15 @@ pub fn watch(
             }
             continue;
         }
+        // A previous turn may have finished the last task. Planning waits
+        // for the whole queue to settle before it can finish the chapter.
+        if coach.needs_step {
+            continue;
+        }
         if let Mode::Lesson { chapter, task } = mode
             && matches!(lessons::CHAPTERS[chapter].tasks[task].goal, Goal::AnyTurn)
         {
             next_step(&mut coach, &mut sounds);
-            continue;
-        }
-        if coach.needs_step {
             continue;
         }
         coach.praise = None;

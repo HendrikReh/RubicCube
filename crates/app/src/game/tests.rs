@@ -2,6 +2,7 @@
 
 mod setup;
 mod solving;
+mod tutorial;
 mod undo;
 
 use super::*;
