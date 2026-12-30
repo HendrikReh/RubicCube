@@ -6,12 +6,14 @@ use cube::{Axis, Cube, Layers, Rot, Turn};
 pub use gameplay::By;
 use gameplay::{History, TurnId};
 use std::f32::consts::FRAC_PI_2;
+use std::time::Duration;
 
 /// A turn has started to move.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct TurnBegan {
     pub id: TurnId,
-    pub drag_start: Option<std::time::Duration>,
+    /// Real timestamp of the threshold crossing or first animated motion.
+    pub at: Duration,
     pub turn: Turn,
     pub by: By,
 }
@@ -226,6 +228,7 @@ fn duration(turn: Turn, by: By, waiting: usize, pace: &Pace) -> f32 {
 /// Moves the active layers and starts the next waiting turn.
 pub fn advance(
     time: Res<Time>,
+    real: Res<Time<bevy::time::Real>>,
     pace: Res<Pace>,
     mut puzzle: ResMut<Puzzle>,
     mut began: MessageWriter<TurnBegan>,
@@ -253,7 +256,13 @@ pub fn advance(
                     id: Some(started.id),
                 },
             });
-            began.write(TurnBegan { id: started.id, turn, by, drag_start: None });
+            // The elapsed frame is about to be consumed by motion. Its
+            // beginning can precede now even for a single-frame solve.
+            // Exclude any earlier animation, e.g. a whole-cube rotation.
+            let spent = Duration::from_secs_f32((time.delta_secs() - left).max(0.0));
+            let remaining = time.delta().saturating_sub(spent).min(real.delta());
+            let at = real.elapsed().saturating_sub(remaining);
+            began.write(TurnBegan { id: started.id, turn, by, at });
         }
         let active = puzzle.active.as_mut().expect("set above");
         let Motion::Settling { from, to, time, duration, id } = &mut active.motion else {

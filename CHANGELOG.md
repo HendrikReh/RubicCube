@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Human scores now keep the latest 1,000 verified solves per board and an independent top ten. Exact durations decide ranks and trimmed averages. Version 3 keeps both earlier score groups separate.
+- Computer results show search, playback and total time. Fixed speeds have separate rankings for each method. Mixed runs appear unranked.
+- The timer includes movement inside a single frame and excludes trailing cube rotations. Switching apps releases unfinished drags. Significant Mac sleep disqualifies a live board, and the timer explains why a result is unranked.
+- Closing a save writer now explicitly releases its lock even when a temporary duplicate handle remains open.
+
 - Playback keeps the current instruction and highlighted pieces visible until the layer settles. Back shows the inverse move.
 - Buttons, shortcuts, committed drags and scripted turns now share the same gameplay checks. About blocks gameplay even in the frame it opens.
 - Setup and solver results are tied to the requested position and orientation. Late failures cannot interrupt a newer attempt.

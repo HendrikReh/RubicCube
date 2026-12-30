@@ -132,3 +132,9 @@ pub use request::{Request, Requests, Work};
 
 mod playback;
 pub use playback::{Direction, Group, Playback};
+
+mod computer;
+pub use computer::{ComputerClock, ComputerTimes, PaceClass};
+
+mod scores;
+pub use scores::{BEST, ComputerScore, RECENT, Score, Scores};

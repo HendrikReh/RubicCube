@@ -13,9 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// In the user's home folder.
 pub const FOLDER: &str = "Library/Application Support/RubicCube";
 
-const BOARD_SIZE: usize = 10;
-/// Enough for an average of 12 and some history.
-const RECENT_SIZE: usize = 100;
+use gameplay::{Completion, ComputerTimes, Scores};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Solver {
@@ -115,7 +113,9 @@ pub struct Save {
     /// Tutorial chapters finished so far.
     pub chapters: usize,
     /// Keyed by the id of the starting position.
-    pub boards: BTreeMap<String, Board>,
+    pub boards: BTreeMap<String, Scores>,
+    /// Schema 2 results did not carry exact duration and method configuration.
+    pub previous: BTreeMap<String, Board>,
     /// Unversioned scores never compete with new results.
     pub legacy: BTreeMap<String, Board>,
     pub legacy_chapters: usize,
@@ -173,30 +173,39 @@ impl Save {
         };
     }
 
-    /// Adds a result and returns its place on the board, counted from 1, if it
-    /// made it there.
-    pub fn record(&mut self, id: &str, entry: Entry) -> Option<usize> {
-        if !codec::known(id) || !codec::valid_entry(&entry) {
-            return None;
-        }
-        let board = self.boards.entry(id.to_owned()).or_default();
-        let list = if entry.solver == Solver::Human {
-            board.recent.push(entry.seconds);
-            let excess = board.recent.len().saturating_sub(RECENT_SIZE);
-            board.recent.drain(..excess);
-            &mut board.human
+    /// Only the completion decides which board can receive a score.
+    pub fn record_completion(
+        &mut self,
+        result: Completion,
+        timing: Option<ComputerTimes>,
+        at: u64,
+    ) -> Option<usize> {
+        let id = result.board?.key();
+        let rank = if let Some(scores) = self.boards.get_mut(id) {
+            scores.record(result, timing, at).ok()?
         } else {
-            &mut board.computer
+            let mut scores = Scores::default();
+            let rank = scores.record(result, timing, at).ok()?;
+            self.boards.insert(id.to_owned(), scores);
+            rank
         };
-        let place = list.partition_point(|e| e.seconds <= entry.seconds);
-        list.insert(place, entry);
-        list.truncate(BOARD_SIZE);
         self.store();
-        (place < BOARD_SIZE).then_some(place + 1)
+        rank
     }
 
-    pub fn board(&self, id: &str) -> Option<&Board> {
+    pub fn board(&self, id: &str) -> Option<&Scores> {
         self.boards.get(id)
+    }
+
+    #[cfg(test)]
+    fn record(&mut self, id: &str, entry: gameplay::Score) -> Option<usize> {
+        let result = Completion {
+            board: gameplay::BoardId::parse(id),
+            elapsed: entry.elapsed,
+            moves: entry.moves,
+            method: None,
+        };
+        self.record_completion(result, None, entry.at)
     }
 }
 
@@ -204,6 +213,9 @@ impl Board {
     /// The average used in competitions: of the last `count` solves, drop the
     /// best and the worst and take the mean of the rest.
     pub fn average_of(&self, count: usize) -> Option<f32> {
+        if !matches!(count, 5 | 12) {
+            return None;
+        }
         let start = self.recent.len().checked_sub(count)?;
         let mut times = self.recent[start..].to_vec();
         times.sort_by(f32::total_cmp);
@@ -251,14 +263,19 @@ pub fn format_date(at: u64) -> String {
 }
 
 #[cfg(test)]
+pub(crate) fn example(data: &[u8]) -> Save {
+    codec::decode(data).expect("a valid score fixture")
+}
+
+#[cfg(test)]
 mod regression;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    pub(super) fn entry(seconds: f32) -> Entry {
-        Entry { seconds, moves: 50, solver: Solver::Human, at: 0 }
+    pub(super) fn entry(seconds: f32) -> gameplay::Score {
+        gameplay::Score { elapsed: std::time::Duration::from_secs_f32(seconds), moves: 50, at: 0 }
     }
 
     #[test]
@@ -274,9 +291,9 @@ mod tests {
             save.record("random", entry(30.0 - i as f32));
         }
         let board = save.board("random").unwrap();
-        assert_eq!(board.human.len(), 10);
-        assert_eq!(board.human[0].seconds, 19.0);
-        assert!(board.human.is_sorted_by(|a, b| a.seconds <= b.seconds));
+        assert_eq!(board.human().len(), 10);
+        assert_eq!(board.human()[0], entry(19.0));
+        assert!(board.human().is_sorted_by_key(|e| e.elapsed));
         assert_eq!(save.record("random", entry(5.0)), Some(1));
         assert_eq!(save.record("random", entry(5.0)), Some(2), "ties go below");
         assert_eq!(save.record("random", entry(99.0)), None);
@@ -363,7 +380,7 @@ mod tests {
             save.record("random", entry(12.5));
             let again = Save::load_from(path);
             assert!(again.settings.inspection);
-            assert_eq!(again.boards["random"].human, save.boards["random"].human);
+            assert_eq!(again.boards["random"].human(), save.boards["random"].human());
 
             drop(again);
             drop(save);
@@ -371,7 +388,7 @@ mod tests {
             let mut recovered = Save::load_from(path);
             assert!(recovered.boards.is_empty());
             recovered.record("random", entry(14.0));
-            assert_eq!(Save::load_from(path).boards["random"].human, [entry(14.0)]);
+            assert_eq!(Save::load_from(path).boards["random"].human(), [entry(14.0)]);
             assert_eq!(damaged_bytes(path), b"{ not json");
         });
     }

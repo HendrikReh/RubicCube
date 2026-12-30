@@ -10,11 +10,12 @@ use crate::game::{Game, Method, Outcome, Phase, Setup};
 use crate::lessons::{self, Block, CHAPTER_COUNT, CHAPTERS, Pieces, TOPICS};
 use crate::playback::Playback;
 use crate::puzzle::Puzzle;
-use crate::save::{Board, Entry, Save, Settings, Solver, Speed, format_date, format_time};
+use crate::save::{Entry, Save, Settings, Solver, Speed, format_date, format_elapsed, format_time};
 use crate::theme;
 use bevy::prelude::*;
 use cube::method::Stage;
 use cube::{Cube, Face, Turn, patterns};
+use gameplay::{ComputerTimes, PaceClass, Scores};
 
 #[derive(Component)]
 pub struct Tabs;
@@ -188,6 +189,7 @@ pub fn rebuild(
     let same_page = last.as_ref().is_some_and(|l| {
         l.screen.tab == shown.screen.tab
             && l.screen.topic == shown.screen.topic
+            && l.screen.board == shown.screen.board
             // A new card at the top should be seen.
             && l.coach.is_some() == shown.coach.is_some()
             && l.activity == shown.activity
@@ -444,15 +446,21 @@ fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Set
         );
         text(p, &result);
         let board = setup.board().and_then(|id| save.board(id.key()));
-        if outcome.assisted {
-            note(p, "This time does not go on the list after help, Undo or a pause.");
+        if let Some(times) = outcome.computer {
+            note(p, &format!("{} · {}", pace(times.speed), breakdown(times)));
+            if times.speed == PaceClass::Mixed && outcome.exclusion.is_none() {
+                note(p, "Mixed speed · outside the rankings.");
+            }
+        }
+        if let Some(reason) = outcome.exclusion {
+            note(p, reason);
         } else if let Some(board) = board.filter(|_| outcome.solver == Solver::Human) {
             draw_averages(p, board);
         }
-        if let Some(best) = board.and_then(|b| b.human.first())
+        if let Some(best) = board.and_then(|b| b.human().first())
             && outcome.solver != Solver::Human
         {
-            note(p, &format!("Your best here is {}.", format_time(best.seconds)));
+            note(p, &format!("Your best here is {}.", format_elapsed(best.elapsed)));
         }
         if setup.board().is_some() {
             row(p, |p| {
@@ -464,13 +472,13 @@ fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Set
     });
 }
 
-fn draw_averages(parent: &mut ChildSpawnerCommands, board: &Board) {
-    let time = |t: Option<f32>| t.map_or("not yet".to_owned(), format_time);
+fn draw_averages(parent: &mut ChildSpawnerCommands, board: &Scores) {
+    let time = |t: Option<std::time::Duration>| t.map_or("not yet".to_owned(), format_elapsed);
     parent
         .spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() })
         .with_children(|p| {
             for (label, value) in [
-                ("Best", board.human.first().map(|e| e.seconds)),
+                ("Best", board.human().first().map(|e| e.elapsed)),
                 ("Average of 5", board.average_of(5)),
                 ("Average of 12", board.average_of(12)),
             ] {
@@ -832,6 +840,7 @@ fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
                     && id != current
                     && save.board(id).is_none()
                     && !save.legacy.contains_key(id)
+                    && !save.previous.contains_key(id)
                 {
                     continue;
                 }
@@ -852,40 +861,114 @@ fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
             }
         });
 
-    let empty = Board::default();
+    let empty = Scores::default();
     let board = save.board(current).unwrap_or(&empty);
-    heading(parent, "You");
-    if board.human.is_empty() {
-        text(parent, "No times yet. Set up this cube in the Play tab and solve it without help.");
+    heading(parent, "You · Verified");
+    if board.human().is_empty() {
+        text(parent, "No verified times yet. Set up this cube and solve it without help.");
         let setup = patterns::by_id(current).map_or(Setup::Random, Setup::Pattern);
         button(parent, "Set it up", Action::Setup(setup), Style::Primary);
     } else {
         card(parent, |p| draw_averages(p, board));
-        draw_table(parent, &board.human);
-    }
-    if !board.computer.is_empty() {
-        heading(parent, "Computer");
-        draw_table(parent, &board.computer);
-    }
-    if let Some(legacy) = save.legacy.get(current) {
-        heading(parent, "Earlier scores");
-        note(
+        draw_rows(
             parent,
-            "These results came from an older version. They stay separate from your new times and averages.",
+            board
+                .human()
+                .iter()
+                .map(|score| (format_elapsed(score.elapsed), score.moves, format_date(score.at))),
         );
-        if !legacy.human.is_empty() {
-            heading(parent, "You");
-            card(parent, |p| draw_averages(p, legacy));
-            draw_table(parent, &legacy.human);
+    }
+    if !board.computer().is_empty() {
+        heading(parent, "Computer · Verified");
+    }
+    for runs in board.computer().chunk_by(|a, b| a.group() == b.group()) {
+        let (method, speed) = runs[0].group();
+        let method = match method {
+            Method::Shortest => "Short solution",
+            Method::LayerByLayer => "Layer by layer",
+        };
+        heading(parent, &format!("{} · {}", method, pace(speed)));
+        if speed == PaceClass::Mixed {
+            note(parent, "Speed changed during these solves. Newest first, unranked.");
         }
-        if !legacy.computer.is_empty() {
-            heading(parent, "Computer");
-            draw_table(parent, &legacy.computer);
+        for (index, run) in runs.iter().enumerate() {
+            let prefix =
+                if speed == PaceClass::Mixed { String::new() } else { format!("{}.  ", index + 1) };
+            let score = run.result;
+            card(parent, |p| {
+                text(
+                    p,
+                    &format!(
+                        "{prefix}{} total · {} moves",
+                        format_elapsed(score.elapsed),
+                        score.moves
+                    ),
+                );
+                note(p, &breakdown(run.times));
+                note(p, &format_date(score.at));
+            });
+        }
+    }
+    let previous = save.previous.get(current);
+    let imported = save.legacy.get(current);
+    if previous.is_some() || imported.is_some() {
+        heading(parent, "Earlier scores");
+        note(parent, "These results stay separate from verified rankings and averages.");
+    }
+    for (group, old) in [("Version 2", previous), ("Original", imported)] {
+        let Some(old) = old else { continue };
+        if !old.human.is_empty() || !old.recent.is_empty() {
+            heading(parent, &format!("{group} · You"));
+            let average =
+                |count| old.average_of(count).map_or_else(|| "not yet".to_owned(), format_time);
+            note(
+                parent,
+                &format!("Average of 5  {}    Average of 12  {}", average(5), average(12)),
+            );
+            draw_earlier(parent, &old.human);
+        }
+        if !old.computer.is_empty() {
+            heading(parent, &format!("{group} · Computer"));
+            draw_earlier(parent, &old.computer);
         }
     }
 }
 
-fn draw_table(parent: &mut ChildSpawnerCommands, entries: &[Entry]) {
+fn draw_earlier(parent: &mut ChildSpawnerCommands, entries: &[Entry]) {
+    draw_rows(
+        parent,
+        entries.iter().map(|entry| {
+            let last = match entry.solver {
+                Solver::Human => format_date(entry.at),
+                Solver::Shortest => "Short solution".to_owned(),
+                Solver::LayerByLayer => "Layers".to_owned(),
+            };
+            (format_time(entry.seconds), entry.moves, last)
+        }),
+    );
+}
+
+fn pace(speed: PaceClass) -> &'static str {
+    match speed {
+        PaceClass::Slow => "Slow",
+        PaceClass::Normal => "Normal",
+        PaceClass::Fast => "Fast",
+        PaceClass::Mixed => "Mixed",
+    }
+}
+
+fn breakdown(times: ComputerTimes) -> String {
+    format!(
+        "Search {}  ·  Playback {}",
+        format_elapsed(times.search),
+        format_elapsed(times.playback)
+    )
+}
+
+fn draw_rows(
+    parent: &mut ChildSpawnerCommands,
+    entries: impl Iterator<Item = (String, u32, String)>,
+) {
     let cell = |p: &mut ChildSpawnerCommands, value: String, strong: bool, grow: f32| {
         p.spawn((
             Text::new(value),
@@ -898,16 +981,11 @@ fn draw_table(parent: &mut ChildSpawnerCommands, entries: &[Entry]) {
     parent
         .spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(7), ..default() })
         .with_children(|table| {
-            for (i, entry) in entries.iter().enumerate() {
+            for (i, (time, moves, last)) in entries.enumerate() {
                 table.spawn(Node { column_gap: px(10), ..default() }).with_children(|p| {
                     cell(p, format!("{}", i + 1), false, 0.35);
-                    cell(p, format_time(entry.seconds), true, 1.1);
-                    cell(p, format!("{} moves", entry.moves), false, 1.3);
-                    let last = match entry.solver {
-                        Solver::Human => format_date(entry.at),
-                        Solver::Shortest => "Short solution".to_owned(),
-                        Solver::LayerByLayer => "Layers".to_owned(),
-                    };
+                    cell(p, time, true, 1.1);
+                    cell(p, format!("{moves} moves"), false, 1.3);
                     cell(p, last, false, 1.5);
                 });
             }
@@ -942,6 +1020,44 @@ mod tests {
         assert!(labels.contains(&"Layer by layer"));
         assert!(!labels.contains(&"Shortest"));
         assert_eq!(serde_json::to_value(Solver::Shortest).unwrap(), "Shortest");
+    }
+
+    #[test]
+    fn score_panel_separates_verified_configurations_legacy_and_empty_history() {
+        let mut app = panel_app();
+        let data = include_bytes!("../../../../art/screenshots/scores.json");
+        let save = crate::save::example(data);
+        app.insert_resource(save);
+        app.world_mut().resource_mut::<Screen>().tab = Tab::Scores;
+        let mut labels = |key| {
+            app.world_mut().resource_mut::<Screen>().board = gameplay::BoardId::parse(key).unwrap();
+            app.update();
+            let world = app.world_mut();
+            world.query::<&Text>().iter(world).map(|t| t.0.as_str()).collect::<Vec<_>>().join("\n")
+        };
+        let random = labels("random");
+        for label in [
+            "You · Verified",
+            "2:01.30",
+            "2:10.55",
+            "2:16.48",
+            "Short solution · Normal",
+            "Short solution · Fast",
+            "Layer by layer · Normal",
+            "Short solution · Mixed",
+            "Search 0.13",
+            "Earlier scores",
+            "Version 2 · You",
+        ] {
+            assert!(random.contains(label), "{label}");
+        }
+        let older = labels("tetris");
+        assert!(older.contains("No verified times"));
+        assert!(older.contains("Earlier scores"));
+        assert!(!older.contains("Computer · Verified"));
+        let empty = labels("six-spots");
+        assert!(empty.contains("Set it up"));
+        assert!(!empty.contains("Earlier scores"));
     }
 
     #[test]

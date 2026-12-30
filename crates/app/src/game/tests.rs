@@ -1,10 +1,12 @@
 //! Test the same update chain as the windowed app, one controlled frame at a time.
 
+mod computer;
 mod input;
 mod lifecycle;
 mod playback;
 mod setup;
 mod solving;
+mod timing;
 mod transitions;
 mod tutorial;
 mod undo;
@@ -26,6 +28,7 @@ impl Session {
             .init_resource::<Clipboard>()
             .init_resource::<ButtonInput<KeyCode>>()
             .add_message::<bevy::input::keyboard::KeyboardInput>()
+            .add_message::<bevy::window::WindowFocused>()
             .init_resource::<ui::Facts>()
             .init_resource::<scene::Highlight>()
             .add_message::<Sound>();
@@ -69,7 +72,8 @@ impl Session {
     }
 
     fn settle(&mut self) {
-        for _ in 0..5000 {
+        // A slow layer-by-layer solution can exceed 80 seconds.
+        for _ in 0..15_000 {
             self.run_jobs();
             self.frame(16);
             if self.get::<Game>().settled(
@@ -104,7 +108,7 @@ fn setup_and_buffered_turns_follow_the_frame_clock() {
     session.turns("B F' L R' D U'");
     session.settle();
     assert!(session.get::<Puzzle>().cube.is_solved());
-    assert_eq!(session.get::<Save>().boards["six-spots"].human[0].moves, 8);
+    assert_eq!(session.get::<Save>().boards["six-spots"].human()[0].moves, 8);
 }
 
 #[test]

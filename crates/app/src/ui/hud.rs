@@ -349,12 +349,11 @@ pub fn update_timer(
         timer.display = display;
     }
 
-    let seconds = match game.phase() {
-        Phase::Inspecting { deadline } => {
-            Duration::from_secs(deadline.saturating_sub(game.now).as_secs_f64().ceil() as u64)
-        }
-        _ => game.reading(),
-    };
+    let seconds = game
+        .session
+        .inspection_seconds(game.now)
+        .map(Duration::from_secs)
+        .unwrap_or_else(|| game.reading());
     let digits = digits_of(seconds);
     if *shown != Some(digits) {
         *shown = Some(digits);
@@ -373,6 +372,11 @@ pub fn update_timer(
 }
 
 fn status_text(game: &Game, coach: &Coach) -> String {
+    if game.session.assisted()
+        && let Some(message) = game.exclusion()
+    {
+        return message.into();
+    }
     match &game.phase() {
         Phase::Idle | Phase::Tutorial(_) | Phase::Demo { .. } => String::new(),
         Phase::Preparing => "Working out a position".into(),
@@ -382,9 +386,6 @@ fn status_text(game: &Game, coach: &Coach) -> String {
             "Your first turn starts the clock. With a hint, the time does not count.".into()
         }
         Phase::Ready => "Ready. Your first turn starts the clock.".into(),
-        Phase::Solving if game.session.assisted() => {
-            "Solving for practice. This time does not count.".into()
-        }
         Phase::Solving => "Solving".into(),
         Phase::Computing(_) => "The computer is looking for a way".into(),
         Phase::Playing(method) | Phase::Paused(method) => match method {

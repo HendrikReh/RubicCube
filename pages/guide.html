@@ -123,8 +123,9 @@
 
       <section id="clock" aria-labelledby="clock-title">
         <h2 id="clock-title">Solving against the clock</h2>
-        <p>The clock starts with your first layer turn and stops when the solved cube comes to rest. A drag counts from when the layer starts moving, provided you complete the turn. If it springs back, the clock stays stopped. Turning the whole cube does not start the clock or count as a move.</p>
-        <p>At competitions you may study the cube for 15&nbsp;seconds first. To play that way, press “Inspection off” so that it says “Inspection on”. The clock then counts down, ticks during the last three seconds and starts at zero, even if you have not made a turn.</p>
+        <p>The clock starts with your first layer turn and stops when the solving layer comes to rest. A final whole-cube rotation adds no time. A drag counts from when the layer starts moving, provided you complete the turn. If it springs back, the clock stays stopped. Turning the whole cube does not start the clock or count as a move.</p>
+        <p>Inspection starts off. To study the cube before solving, press “Inspection off” in Play, then choose a starting position. You have 15&nbsp;seconds from the end of mixing. The clock ticks at three, two and one. Your first layer turn starts the timer early. Otherwise it starts when the countdown reaches zero. There are no competition penalties.</p>
+        <p>Switching apps leaves the clock running and releases an unfinished drag without making a turn. If the Mac sleeps for a second or longer during an attempt, you can still finish, but the result stays off the score list.</p>
         <figure><a class="shot" href="assets/inspection.webp"><img src="assets/inspection.webp" alt="A mixed cube with twelve seconds of inspection left on the clock" width="1280" height="820" loading="lazy"></a><figcaption>Twelve seconds left to look. The first turn starts the clock earlier.</figcaption></figure>
         <figure><a class="shot" href="assets/solved.webp"><img src="assets/solved.webp" alt="A solved cube and a card that says New best time" width="1280" height="820" loading="lazy"></a><figcaption>Solved. The card shows your time, your best and your averages.</figcaption></figure>
       </section>
@@ -190,12 +191,13 @@
 
       <section id="scores" aria-labelledby="scores-title">
         <h2 id="scores-title">Scores</h2>
-        <p>Every starting position has its own list with your ten best times and the computer’s. The average of 5 covers your last five solves without the best and the worst of them. The average of 12 works the same way.</p>
-        <p>These solves are not listed:</p>
-        <ul>
-          <li>your own, if you used a hint, undid a turn or had help from the computer</li>
-          <li>the computer’s, if you paused or stepped through playback, asked for a hint, undid a turn or made a move before handing over</li>
-        </ul>
+        <p>Each starting position has a verified top ten. The app keeps your last 1,000 qualifying solves as well, so an older best time stays on the list. The average of 5 drops one fastest and one slowest time from your last five solves and averages the other three. The average of 12 works the same way.</p>
+        <p>Times are shown to hundredths of a second. The full time decides your place. If two times are exactly equal, the earlier result stays ahead.</p>
+        <h3>Computer times</h3>
+        <p>Compare the same starting position, method and speed. Search starts when you choose a method and ends when the checked solution is ready. Playback runs from then until the last turn settles. The total includes both. Each value is cut off at hundredths for display, so the two displayed parts may differ slightly from the total when added.</p>
+        <p>Changing speed at any point during a solve makes it a Mixed run, even if you switch back. The last ten mixed runs for each method appear separately, newest first, without a rank.</p>
+        <h3>When a time stays off the list</h3>
+        <p>The timer explains why a solve is unranked. Hints, Undo, a demonstration or a sleep interruption disqualify an attempt. A computer solve must start before your first layer turn and before inspection expires. Let it finish without pausing or stepping.</p>
         <figure><a class="shot" href="assets/scores.webp"><img src="assets/scores.webp" alt="High scores with example times for you and the computer" width="1280" height="820" loading="lazy"></a><figcaption>The times in this picture are examples.</figcaption></figure>
       </section>
 
@@ -207,6 +209,7 @@
         <p>You can find scores, settings and tutorial progress in this file on your Mac.</p>
         <p><code>~/Library/Application Support/RubicCube/save.json</code></p>
         <p>Earlier versions tracked progress by the last chapter reached. Those chapter marks stay visible. In Scores, “Earlier scores” keeps imported results separate from new times and averages.</p>
+        <figure><a class="shot" href="assets/earlier.webp"><img src="assets/earlier.webp" alt="The Tetris board at minimum window size with a version 2 time and no verified times" width="960" height="640" loading="lazy"></a><figcaption>Your earlier times remain visible even before your first verified solve.</figcaption></figure>
         <p>Only one copy can save. In a read-only window, changes last until you quit. If saving fails, keep the window open, check free space and folder permissions, then press “Retry save”.</p>
         <p>The app keeps up to two previous saves. If the current one is missing or damaged, it tries the newest usable backup. See <a href="help.html">Help</a> for recovery instructions. Your data stays on your Mac.</p>
       </section>

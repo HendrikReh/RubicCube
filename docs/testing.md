@@ -42,6 +42,20 @@ either before execution or after the result is ready. It checks the signal
 on all 1,000 superseded jobs and the final board. This controlled executor
 test measures correctness. Worker latency needs a separate hardware run.
 
+## Timing and history
+
+Run `cargo test --locked -p rubiccube game::tests::timing` for the injected
+clock, focus, sleep messages and queued rotations. The macOS clock tests
+also check live availability and delayed sampling. The computer tests use
+both methods at all three fixed speeds, plus mixed playback and assistance.
+Run `cargo test --locked -p rubiccube save::` for migration, invalid histories,
+restart and exact duration checks.
+
+The [scoreboard capture](../art/screenshots/boards.txt) uses the version 3
+example in an isolated script run. At 960 × 640 it covers the verified top
+ten, both averages, an earlier-only board, computer groups, mixed results
+and a solve disqualified by Undo.
+
 ## Cube properties
 
 Run `cargo test --locked -p cube --test properties`. The [property tests](../crates/cube/tests/properties.rs)
@@ -105,9 +119,14 @@ The archived playback image at each scale shows the pre-migration cursor.
 At the scripted capture point the fifth turn, U′, is still moving. With
 settlement-based playback the counter reads “Turn 4 of 8” and U′ stays
 highlighted. The archive reads “Turn 5 of 8” and highlights F′. Comparing
-against the original archive therefore reports two differences. Inspect
-both strips and compare repeat captures with each other at the same
-tolerance. No other scene should differ.
+against the original archive also shows changes in Scores, hint and
+mid-turn at both scales, for eight differences in all. Scores shows the
+verified top ten, current averages and grouped computer results. Hint and
+mid-turn show why the time is unranked. The mid-turn reading includes
+the first frame of movement. Inspect both strips, the HUD and the panel
+before accepting a refresh. Repeat captures must still match each other
+within the original tolerance. The script reasserts the requested pointer
+position at each press and release in case it moved after hover.
 
 ## Gameplay transitions
 

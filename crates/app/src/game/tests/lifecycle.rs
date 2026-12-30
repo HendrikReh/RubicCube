@@ -61,8 +61,8 @@ fn human_computer_demo_and_lesson_share_one_lifecycle() {
     let save = session.get::<Save>();
     assert_eq!(save.chapters, 1);
     assert_eq!(save.boards.len(), 2);
-    assert_eq!(save.boards["six-spots"].human.len(), 1);
-    assert_eq!(save.boards["tetris"].computer.len(), 1);
+    assert_eq!(save.boards["six-spots"].human().len(), 1);
+    assert_eq!(save.boards["tetris"].computer().len(), 1);
 }
 
 #[test]

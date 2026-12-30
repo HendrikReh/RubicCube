@@ -5,7 +5,7 @@ use crate::{Attempt, BoardId, ChapterId, PositionId, Reason, Setup};
 use cube::{Cube, Turn};
 use std::time::Duration;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Method {
     Shortest,
     LayerByLayer,
@@ -86,6 +86,21 @@ impl Session {
     pub fn elapsed(&self, now: Duration) -> Duration {
         self.attempt.elapsed(now)
     }
+    /// Whole seconds remaining, rounded up for both the display and ticks.
+    pub fn inspection_seconds(&self, now: Duration) -> Option<u64> {
+        let Phase::Inspecting { deadline } = self.phase else { return None };
+        let left = deadline.saturating_sub(now);
+        Some(left.as_secs().saturating_add(u64::from(left.subsec_nanos() != 0)))
+    }
+
+    /// The app has confirmed a significant suspension. It can disqualify an
+    /// in-progress board, including inspection, but cannot undo a result.
+    pub fn interrupt(&mut self) {
+        if self.setup.board().is_some() && !matches!(self.phase, Phase::Done(_)) {
+            self.deny(Reason::Interruption);
+        }
+    }
+
     pub fn running(&self) -> bool {
         self.attempt.running()
     }
@@ -95,6 +110,23 @@ impl Session {
     pub fn deny(&mut self, reason: Reason) {
         self.attempt.deny(reason);
     }
+    /// Prefer the underlying intervention over consequences such as
+    /// pausing to step or taking over after a hint.
+    pub fn disqualification(&self) -> Option<Reason> {
+        [
+            Reason::IncompleteSetup,
+            Reason::Interruption,
+            Reason::Undo,
+            Reason::Hint,
+            Reason::Demonstration,
+            Reason::Step,
+            Reason::Pause,
+            Reason::Takeover,
+        ]
+        .into_iter()
+        .find(|&r| self.denied(r))
+    }
+
     pub fn assisted(&self) -> bool {
         !self.attempt.eligible() && self.setup.board().is_some()
     }

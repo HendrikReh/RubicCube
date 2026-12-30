@@ -43,10 +43,11 @@ cube, and useful sequences. Each stage can be practised on its own.
 **Tutorial.** Ten chapters from the first turn to a solved cube. The coach
 watches your turns, notices mistakes and says how to take them back.
 
-**Scores.** The ten best times for each starting position, yours and the
-computer's, with averages of 5 and 12. Using a hint or Undo rules out a score for that attempt,
-even if the computer takes over. The computer can score only from an untouched
-start with uninterrupted playback.
+**Scores.** Each starting position has its own top ten and a history of
+up to 1,000 verified human solves. Averages of 5 and 12 drop one best
+and one worst time. Computer rankings compare one method and speed at a
+time. Mixed speeds and earlier scores appear separately. A hint, Undo or
+interruption rules out a score, as does pausing or stepping through playback.
 
 ## Controls
 
@@ -71,7 +72,7 @@ Version, copyright and licence note come from `Cargo.toml`.
 Scores and settings are in
 `~/Library/Application Support/RubicCube/save.json`. One copy of the app can
 save at a time. See [Saving and recovery](docs/persistence.md) for backups,
-schema 2 and how older scores and tutorial progress are imported.
+schema 3 and how older scores and tutorial progress are imported.
 
 ## Under the hood
 

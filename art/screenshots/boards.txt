@@ -1,0 +1,34 @@
+# Verified and earlier score groups with the scores.json example.
+wait 2
+press "Scores"
+scroll 60 780 0
+wait 0.6
+shot scores.png
+size 960 640
+wait 1
+shot minimum-scores.png
+press "Tetris"
+scroll 60 580 0
+wait 0.5
+shot earlier.png
+press "Random cube"
+scroll 800 400 0
+wait 0.3
+scroll 800 400 -460
+wait 0.5
+shot computer.png
+scroll 800 400 -470
+wait 0.5
+shot mixed.png
+scroll 800 400 1600
+wait 0.5
+press "Play"
+press "Tetris"
+until idle 10
+turns 0.2 U
+until idle 5
+key Backspace
+wait 0.4
+shot unranked.png
+wait 0.5
+quit

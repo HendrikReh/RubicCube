@@ -11,13 +11,16 @@ loading any save. See the [automation instructions](../CLAUDE.md).
 [Storage](../crates/app/src/save/storage.rs) handles files and ownership.
 [The codec](../crates/app/src/save/codec.rs) validates and converts JSON without
 touching the filesystem. Only the live [Save](../crates/app/src/save.rs)
-holds a writer. Dropping it or exiting releases the operating system lock.
+holds a writer. On shutdown it explicitly unlocks the file before closing
+it so a temporary duplicate descriptor cannot delay the next writer.
+Process exit also releases the lock when the last descriptor closes.
 
 | Input | Result for the writer |
 | --- | --- |
 | Missing primary | Load the newest valid backup, or start fresh if none exists. |
 | Valid unversioned save | Migrate in memory. Keep the original until the first change. |
-| Valid version 2 | Load settings, progress and both score groups. |
+| Valid version 2 | Preserve both earlier score groups and start empty verified boards. |
+| Valid version 3 | Load the verified boards, earlier scores, settings and progress. |
 | Malformed JSON or invalid data | Preserve the bytes in a unique recovery file, then use a valid backup or start fresh. |
 | Unsupported version | Leave the file alone. Use a compatible app to open it. |
 | Read or recovery failure | Disable writes for the session. Preserve the primary. |
@@ -29,38 +32,59 @@ Deleting it while the app runs breaks the ownership check. A second instance
 can read a snapshot, including a recovered backup. It never rotates files,
 moves damaged data or upgrades itself to a writer.
 
-## Version 2
+## Version 3
 
-A minimal example after importing four visible chapters from an old save is
+The [current example](../art/screenshots/scores.json) contains synthetic
+human solves, both computer methods, different speeds and earlier scores.
+An empty document has this shape.
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "settings": { "sound": true, "inspection": false, "speed": "Normal" },
-  "tutorial": { "visible_prefix": 4, "legacy_prefix": 4 },
-  "scores": { "current": {}, "legacy": {} }
+  "tutorial": { "visible_prefix": 0, "legacy_prefix": 0 },
+  "scores": { "verified": {}, "previous": {}, "legacy": {} }
 }
 ```
 
-The [unversioned fixture](../crates/app/src/save/fixtures/legacy.json) includes
-`random`, `tetris` and a `Shortest` result. Its `chapters` becomes both
-prefixes. Its `boards` map becomes `scores.legacy`. New results go to
-`scores.current`, so old times do not affect new rankings or averages.
-The visible prefix can advance without changing the imported prefix. Neither
-prefix proves independent completion. A [current example](../art/screenshots/scores.json)
-shows the two score groups with new data.
+Migration is lazy. Loading an [unversioned file](../crates/app/src/save/fixtures/legacy.json)
+copies its chapters to both prefixes and its boards to `legacy`.
+Loading a [version 2 file](../crates/app/src/save/fixtures/version2.json)
+preserves both prefixes, maps `current` to `previous` and keeps `legacy`.
+Even if a board occurs in both groups the two histories survive independently.
+Both appear under Earlier scores. Their floating-point seconds, top tens,
+up to 100 recent human times and method IDs remain readable. Neither group
+contributes to current ranks or averages. A version 2 reader treats the new
+format as unsupported. Keep the whole save folder before downgrading.
 
-- Board IDs must be unique within a group and match `random` or a built-in pattern.
-- Each board keeps up to ten entries per ranking in ascending time order and
-  up to 100 recent human times in chronological order. Each entry has positive
-  finite `seconds`, an unsigned `moves` count, a `solver` and a Unix timestamp
-  `at` in seconds through year 9999. Human and computer rankings accept
-  `Human` and `Shortest` or `LayerByLayer`, respectively.
-- Times retain the current game's floating-point seconds. Exact timing,
-  expanded human history and independent chapter tracking belong to the
-  [scoring](decisions/0007-scores.md) and [teaching](decisions/0009-teaching.md) work.
-- Both prefixes are bounded by the chapter count. The imported prefix cannot
-  exceed the visible one. Settings retain sound, inspection and playback speed.
+Each map accepts one entry per known starting position. Both prefixes are
+bounded by the chapter count and the imported prefix cannot exceed the
+visible one. Neither prefix proves independent chapter completion.
+
+### Verified boards
+
+[Scores](../crates/gameplay/src/scores.rs) owns comparison and retention.
+A verified board has three arrays.
+
+| Array | Order and bounds |
+| --- | --- |
+| `human` | Fastest ten by exact elapsed time. Earlier arrivals win exact ties. |
+| `recent` | Last 1,000 qualifying human solves, oldest first. Older bests survive in the first array. |
+| `computer` | Grouped by method then pace. Ten fastest totals per fixed combination. Ten most recent mixed runs per method, newest first. |
+
+Each human row and computer `result` stores positive `elapsed_ns` (u64),
+positive `moves` (u32) and Unix seconds `at` through the end of 9999 UTC.
+The timestamp is a display date. It does not decide chronological order.
+Computer rows additionally require `solved: true`, `method` (`Shortest`
+or `LayerByLayer`), `speed` (`Slow`, `Normal`, `Fast` or `Mixed`) and
+`search_ns` plus `playback_ns` equal to the exact total without overflow.
+Either part may be zero. See [timing](gameplay.md#computer-timing-and-speed).
+
+Restore checks bounds, group order, stable human ties and consistency of
+recent and best rows. Once the history fills, older bests may precede
+recent ties, including at the cutoff. The primary uses compact JSON to
+stay within the 4 MiB limit. Validation protects against inconsistent data.
+It cannot authenticate a deliberately edited local file.
 
 ## Committing and retrying
 

@@ -19,7 +19,7 @@ fn orbit_during_search_keeps_both_solutions_in_frame() {
         session.settle();
         assert!(session.get::<Puzzle>().cube.is_solved(), "{method:?}");
         assert!(matches!(session.get::<Game>().phase(), Phase::Done(_)));
-        assert_eq!(session.get::<Save>().boards["tetris"].computer.len(), 1);
+        assert_eq!(session.get::<Save>().boards["tetris"].computer().len(), 1);
     }
 }
 
@@ -67,7 +67,7 @@ fn hints_stay_disqualifying_until_a_new_setup() {
         session.settle();
         session.act(Action::Solve(method));
         session.settle();
-        assert_eq!(session.get::<Save>().boards["tetris"].computer.len(), 1);
+        assert_eq!(session.get::<Save>().boards["tetris"].computer().len(), 1);
     }
 }
 
@@ -193,7 +193,7 @@ fn orientation_drift_restarts_work_before_the_old_worker_runs() {
     assert!(session.get::<Jobs>().is_busy());
     session.settle();
     assert!(session.get::<Puzzle>().cube.is_solved());
-    assert_eq!(session.get::<Save>().boards["tetris"].computer.len(), 1);
+    assert_eq!(session.get::<Save>().boards["tetris"].computer().len(), 1);
 }
 
 #[test]

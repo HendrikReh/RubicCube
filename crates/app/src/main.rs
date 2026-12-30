@@ -12,6 +12,7 @@ mod scene;
 mod script;
 mod sound;
 mod theme;
+mod timing;
 mod ui;
 mod view;
 
@@ -70,6 +71,8 @@ fn main() -> AppExit {
     )
     .add_systems(Update, save_power.after(actions::point_out));
     add_gameplay(&mut app, save);
+    #[cfg(target_os = "macos")]
+    app.add_systems(PreUpdate, timing::mac::sample);
     #[cfg(feature = "script")]
     app.add_plugins(script::ScriptPlugin);
     app.run()
@@ -79,6 +82,7 @@ fn main() -> AppExit {
 fn add_gameplay(app: &mut App, save: save::Save) {
     let pace = puzzle::Pace { computer: save.settings.speed.seconds_per_turn() };
     app.add_message::<actions::Action>()
+        .add_message::<timing::Slept>()
         .add_message::<actions::Accepted>()
         .add_message::<puzzle::TurnBegan>()
         .add_message::<puzzle::TurnFinished>()
@@ -96,6 +100,7 @@ fn add_gameplay(app: &mut App, save: save::Save) {
         .add_systems(
             Update,
             (
+                timing::interruptions.before(view::pointer),
                 actions::shortcuts,
                 actions::perform,
                 actions::taps,

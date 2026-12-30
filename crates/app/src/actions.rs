@@ -192,7 +192,7 @@ fn translate(
     action: Action,
     puzzle: &mut Puzzle,
     screen: &mut Screen,
-    game: &Game,
+    game: &mut Game,
     coach: &Coach,
     save: &mut Save,
     pace: &mut Pace,
@@ -239,6 +239,7 @@ fn translate(
         }
 
         Action::Speed(speed) => {
+            game.observe_speed(speed);
             save.settings.speed = speed;
             pace.computer = speed.seconds_per_turn();
             save.store();
@@ -306,7 +307,7 @@ pub fn perform(
             action,
             &mut puzzle,
             &mut screen,
-            &game,
+            &mut game,
             &coach,
             &mut save,
             &mut pace,
@@ -358,7 +359,7 @@ pub fn perform(
                 playback.clear();
                 screen.demo = None;
                 jobs.cancel();
-                game.thinking = None;
+                game.start_computer(save.settings.speed);
             }
             Event::Hint => {
                 playback.clear();
@@ -394,7 +395,7 @@ pub fn perform(
                         id: puzzle.active_id().expect("committed drag"),
                         turn,
                         by: By::Player,
-                        drag_start: Some(since),
+                        at: since,
                     });
                 } else {
                     puzzle.push(turn, By::Player);

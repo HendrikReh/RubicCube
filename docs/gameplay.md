@@ -10,7 +10,7 @@ camera, interpolation, input, sound and the persisted score format.
 [BoardId and ChapterId](../crates/gameplay/src/lib.rs) validate keys at the
 boundary. The board named `random` and the twelve built-in pattern IDs retain
 their saved names. Free play and practice have no board. A chapter's key is
-independent of its displayed title. The schema 2 progress prefix still uses
+independent of its displayed title. The schema 3 progress prefix still uses
 the existing ten-chapter order.
 
 A `PositionId` combines the session and the position revision. Replacement
@@ -119,15 +119,30 @@ Only a verified finish can ask storage to record a result.
 [Attempt](../crates/gameplay/src/attempt.rs) receives monotonic timestamps
 from Bevy real time. Tests inject durations directly. A committed drag
 starts at the threshold crossing. Releasing without a turn discards that
-timestamp. A key starts the clock when its layer starts moving. A whole-cube
-turn does not start it. Inspection lasts 15 seconds. A late frame uses the
-original deadline, including when a computer request arrives on that frame.
+timestamp. A key starts the clock when its layer starts moving. The animation
+system subtracts the part of the frame still available for that motion from
+the current real timestamp, bounded by the real frame duration. A complete
+solve inside one frame therefore counts the time spent moving. Any preceding
+whole-cube rotation consumes its share of the frame before the timer starts.
 
-The clock stops at settlement of the solving turn. Pausing freezes the
-elapsed duration. Live displays truncate to hundredths using integer
-arithmetic. The schema 2 adapter still stores floating-point seconds, so
-saved results retain the precision limits of that format. Exact durations
-are available throughout gameplay.
+Optional inspection defaults off and lasts 15 seconds from verified setup.
+The timer starts on the earlier of the first committed layer movement and
+the deadline. There are no competition penalties. A late frame uses the
+original deadline, including when a computer request arrives on that frame.
+Both the display and sound use the same integer ceiling of seconds left.
+Entering three, two or one emits one tick. A delayed frame skips missed
+ticks to avoid playing several together.
+
+The manual clock stops on the frame where the solving layer settles. A
+trailing whole-cube rotation preserves that reading. The app still waits for
+the queue to drain and verifies the live cube. A further layer can invalidate
+the solve. Pausing computer playback freezes its clock.
+
+Only eligible completions enter [verified history](persistence.md#verified-boards).
+The domain compares exact durations, then the app truncates to hundredths
+for display. An average of 5 or 12 drops one fastest and one slowest human
+result from the last 5 or 12 and divides the remaining nanoseconds. A tie
+discards just one result at each end. Earlier scores stay separate.
 
 | Event | Score decision |
 | --- | --- |
@@ -141,9 +156,27 @@ are available throughout gameplay.
 | Invalid request or rejected Undo | Unchanged |
 
 A new attempt clears the previous reasons. Hiding help, resuming and
-switching methods cannot reinstate eligibility. Focus changes alone are
-not an interruption signal. The domain accepts an explicit interruption
-without inventing a suspension threshold.
+switching methods cannot reinstate eligibility.
+
+### Focus and sleep
+
+[The time adapter](../crates/app/src/timing.rs) clears an unfinished drag
+before input on focus loss or significant sleep. Switching apps keeps a
+running clock and eligibility intact, even across a long frame.
+
+The macOS adapter samples Darwin's `CLOCK_MONOTONIC_RAW` (includes sleep)
+between two `CLOCK_UPTIME_RAW` reads (awake only). See `clock_gettime(3)`.
+It compares elapsed intervals because the epochs can differ. Subtracting
+the widest possible awake interval gives a lower bound for sleep. This
+avoids counting scheduling delays between reads. An unavailable reading
+breaks the sample pair. The adapter does not guess from calendar time.
+
+At least one second of detected sleep between samples marks a live board
+attempt interrupted, including inspection, search and playback. The threshold
+matches one inspection tick. The player can continue, but that clock may
+omit time spent asleep and the result cannot rank. A completed result is
+final. [Headless tests](../crates/app/src/game/tests/timing.rs) inject sleep
+separately from elapsed time so a delayed frame alone cannot disqualify.
 
 ## Turn history
 
@@ -178,3 +211,29 @@ Pausing allows the current motion to finish. Stop discards the plan and
 leaves the cube in free play. The layer finishes visually without delivering
 a completion to the replacement session. A computer solve still
 needs the [final live board check](solver.md) before recording a result.
+
+## Computer timing and speed
+
+[ComputerClock](../crates/gameplay/src/computer.rs) takes its measurements
+from the same monotonic session clock as the total. The accepted Solve
+command starts a new interval and preserves any earlier loss of eligibility.
+
+| Interval | Boundaries |
+| --- | --- |
+| Search | Accepted Solve through publication of a verified plan |
+| Playback | Publication through settlement of the final solving turn |
+| Total | Search plus playback, measured before display rounding |
+
+Search includes waiting for buffered turns, worker scheduling and the
+validation step. The worker's own elapsed time is a separate diagnostic.
+A solution is first polled on an update after launch. A single move can
+still settle in the publication frame. In that case the frame clock records
+zero playback time and the full interval as search. Time spent paused is
+excluded from the clock. Pausing, stepping or getting help disqualifies
+the result even if the puzzle ends solved.
+
+Compare scores only on the same board with the same method and fixed
+speed. The speed at Solve applies until settlement. Selecting another
+speed during search or playback marks the attempt **Mixed**, even when
+switching back immediately. Reselecting the same speed does nothing.
+Changing speed after the final turn leaves the completed result intact.

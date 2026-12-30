@@ -6,7 +6,7 @@ mod tests;
 use crate::coach::Coach;
 use crate::playback::Playback;
 use crate::puzzle::{By, Puzzle, TurnBegan, TurnFinished};
-use crate::save::{Entry, Save, Solver as SolvedBy};
+use crate::save::{Save, Solver as SolvedBy, Speed};
 use crate::sound::Sound;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
@@ -21,7 +21,7 @@ use std::time::Duration;
 /// Building the tables takes a moment, so it happens once, in the background.
 static SOLVER: LazyLock<Solver> = LazyLock::new(Solver::new);
 
-use gameplay::{Completion, Request, Requests, Work};
+use gameplay::{Completion, ComputerClock, ComputerTimes, PaceClass, Request, Requests, Work};
 pub use gameplay::{Method, Phase, Setup};
 
 /// Target zero spends the soft budget looking for improvements on an unsolved cube.
@@ -33,7 +33,18 @@ pub struct Outcome {
     pub elapsed: Duration,
     pub moves: u32,
     pub place: Option<usize>,
-    pub assisted: bool,
+    pub exclusion: Option<&'static str>,
+    pub computer: Option<ComputerTimes>,
+}
+
+impl From<Speed> for PaceClass {
+    fn from(speed: Speed) -> Self {
+        match speed {
+            Speed::Slow => Self::Slow,
+            Speed::Normal => Self::Normal,
+            Speed::Fast => Self::Fast,
+        }
+    }
 }
 
 fn solver(method: Option<Method>) -> SolvedBy {
@@ -48,15 +59,33 @@ fn solver(method: Option<Method>) -> SolvedBy {
 #[derive(Resource, Default)]
 pub struct Game {
     pub session: gameplay::Session,
+    /// Worker-only diagnostic, distinct from the user-visible search interval.
     pub thinking: Option<Duration>,
+    computer: Option<ComputerClock>,
     pub now: Duration,
     place: Option<usize>,
-    last_beep: u64,
 }
 
 impl Game {
     pub fn phase(&self) -> Phase {
         self.session.phase()
+    }
+
+    pub fn exclusion(&self) -> Option<&'static str> {
+        use gameplay::Reason;
+        if self.session.setup().board().is_none() {
+            return Some("Free play has no score board.");
+        }
+        Some(match self.session.disqualification()? {
+            Reason::Undo => "Unranked · You used Undo.",
+            Reason::Hint => "Unranked · You asked for a hint.",
+            Reason::Demonstration => "Unranked · The coach showed a step.",
+            Reason::Takeover => "Unranked · The computer took over a started solve.",
+            Reason::Pause => "Unranked · Playback was paused.",
+            Reason::Step => "Unranked · You stepped through the solution.",
+            Reason::Interruption => "Unranked · The Mac went to sleep.",
+            Reason::IncompleteSetup => "Unranked · Setup was interrupted.",
+        })
     }
 
     pub fn outcome(&self, result: Completion) -> Outcome {
@@ -65,8 +94,27 @@ impl Game {
             elapsed: result.elapsed,
             moves: result.moves,
             place: self.place,
-            assisted: result.board.is_none(),
+            exclusion: self.exclusion(),
+            computer: self.computer_times(),
         }
+    }
+
+    pub fn start_computer(&mut self, speed: Speed) {
+        self.clear_presentation();
+        self.computer = Some(ComputerClock::new(speed.into()));
+    }
+
+    pub fn observe_speed(&mut self, speed: Speed) {
+        if matches!(self.phase(), Phase::Computing(_) | Phase::Playing(_) | Phase::Paused(_))
+            && let Some(clock) = &mut self.computer
+        {
+            clock.speed_changed(speed.into());
+        }
+    }
+
+    pub fn computer_times(&self) -> Option<ComputerTimes> {
+        let Phase::Done(result) = self.phase() else { return None };
+        self.computer?.times(result)
     }
 
     pub fn accepts_turns(&self, coach: &Coach) -> bool {
@@ -93,8 +141,8 @@ impl Game {
 
     pub fn clear_presentation(&mut self) {
         self.thinking = None;
+        self.computer = None;
         self.place = None;
-        self.last_beep = 0;
     }
 
     pub fn reset_view(&mut self, puzzle: &mut Puzzle, playback: &mut Playback, cube: Cube) {
@@ -144,6 +192,11 @@ impl Jobs {
             let input = cube.clone();
             self.active =
                 Some(spawn_job(request, move |cancel| run(request.work(), &input, cancel)));
+            // A fast worker must not finish a solve on the very timestamp
+            // that issued it. Poll solutions from the next update onward.
+            if matches!(request.work(), Work::Solve(_)) {
+                return None;
+            }
         }
         let job = self.active.as_mut()?;
         let (request, result) = block_on(poll_once(&mut job.task))?;
@@ -224,6 +277,7 @@ fn run(work: Work, cube: &Cube, cancel: &Cancellation) -> Result<Found, SolveErr
 fn publish(
     request: Request,
     found: Found,
+    now: Duration,
     game: &mut Game,
     puzzle: &mut Puzzle,
     playback: &mut Playback,
@@ -270,6 +324,9 @@ fn publish(
         return Err(SolveError::InvalidSolution);
     }
     game.session.loaded(request.position()).map_err(|_| SolveError::InvalidSolution)?;
+    let elapsed = game.session.elapsed(now);
+    let clock = game.computer.as_mut().ok_or(SolveError::InvalidSolution)?;
+    clock.published(elapsed);
     game.thinking = Some(thinking);
     *playback = candidate;
     Ok(())
@@ -278,6 +335,7 @@ fn publish(
 /// Wait for the last player turn before taking the search snapshot. A setup
 /// replaces any old motion and can start immediately.
 pub fn collect_jobs(
+    time: Res<Time<Real>>,
     mut jobs: ResMut<Jobs>,
     mut game: ResMut<Game>,
     mut puzzle: ResMut<Puzzle>,
@@ -295,9 +353,9 @@ pub fn collect_jobs(
         return;
     }
     let Some((request, result)) = jobs.poll(&game.session, &puzzle.cube) else { return };
-    if let Err(error) =
-        result.and_then(|found| publish(request, found, &mut game, &mut puzzle, &mut playback))
-    {
+    if let Err(error) = result.and_then(|found| {
+        publish(request, found, time.elapsed(), &mut game, &mut puzzle, &mut playback)
+    }) {
         warn!("Discarding {:?}: {error}", request.work());
         playback.clear();
         game.abandon();
@@ -317,31 +375,27 @@ pub fn follow(
     mut sounds: MessageWriter<Sound>,
 ) {
     let now = time.elapsed();
-    let first = began
-        .read()
-        .filter(|t| t.by == By::Player && !t.turn.is_whole_cube())
-        .map(|t| t.drag_start.unwrap_or(now))
-        .min();
+    let previous = game.session.inspection_seconds(game.now);
+    let first =
+        began.read().filter(|t| t.by == By::Player && !t.turn.is_whole_cube()).map(|t| t.at).min();
     if first.is_some() || matches!(game.phase(), Phase::Inspecting { .. }) {
         game.session.tick(now, first);
     }
-    if game.clock_runs() || matches!(game.phase(), Phase::Inspecting { .. }) {
-        game.now = now;
-    }
-    if let Phase::Inspecting { deadline } = game.phase() {
-        let whole = deadline.saturating_sub(now).as_secs_f64().ceil() as u64;
-        if (1..=3).contains(&whole) && whole != game.last_beep {
-            game.last_beep = whole;
-            sounds.write(Sound::Tick);
-        }
+    let mut layer_settled = false;
+    if let Some(whole @ 1..=3) = game.session.inspection_seconds(now)
+        && previous != Some(whole)
+    {
+        sounds.write(Sound::Tick);
     }
 
     for TurnFinished { id, turn, by } in finished.read() {
+        layer_settled |= !turn.is_whole_cube();
         let result = match by {
             By::Setup => game.session.setup_turn(*turn),
             By::Player | By::Undo => {
                 if playback.is_loaded() {
                     playback.clear();
+                    game.clear_presentation();
                 }
                 game.session.player_turn(*turn)
             }
@@ -360,6 +414,13 @@ pub fn follow(
         }
     }
 
+    // A queued rotation may still be moving after the solving layer.
+    // Hold that frame's reading until the board can be checked at rest.
+    // A subsequent layer resumes the same uninterrupted clock.
+    let rotation_tail = game.phase() == Phase::Solving && !layer_settled && puzzle.cube.is_solved();
+    if !rotation_tail && (game.clock_runs() || matches!(game.phase(), Phase::Inspecting { .. })) {
+        game.now = now;
+    }
     if !puzzle.is_idle() {
         return;
     }
@@ -387,24 +448,16 @@ pub fn follow(
         }
         _ => return,
     }
-    let Ok(result) = game.session.finish(&puzzle.cube, now) else {
+    let settled_at = if rotation_tail { game.now } else { now };
+    let Ok(result) = game.session.finish(&puzzle.cube, settled_at) else {
         warn!("Playback ended before the cube was solved");
         playback.clear();
         game.abandon();
         return;
     };
     let solver = solver(result.method);
-    game.place = result.board.and_then(|board| {
-        save.record(
-            board.key(),
-            Entry {
-                seconds: result.elapsed.as_secs_f32(),
-                moves: result.moves,
-                solver,
-                at: crate::save::now(),
-            },
-        )
-    });
+    let timing = game.computer_times();
+    game.place = save.record_completion(result, timing, crate::save::now());
     let record = game.place == Some(1) && solver == SolvedBy::Human;
     sounds.write(if record { Sound::Record } else { Sound::Solved });
     puzzle.forget_history();

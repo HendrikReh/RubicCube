@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 #[test]
 fn unknown_versions_never_become_defaults_on_disk() {
-    for original in [r#"{"version":3,"new_data":true}"#, r#"{"version":999,"chapters":2}"#] {
+    for original in [r#"{"version":4,"new_data":true}"#, r#"{"version":999,"chapters":2}"#] {
         with_save_file(|path| {
             fs::write(path, original).unwrap();
             let mut save = Save::load_from(path);
@@ -25,10 +25,13 @@ fn migration_preserves_a_legacy_snapshot() {
         assert_eq!(fs::read(path).unwrap(), bytes.as_slice());
         save.record("random", entry(7.5));
         let json: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        assert_eq!(json["version"], 2);
+        assert_eq!(json["version"], 3);
         assert_eq!(json["tutorial"]["legacy_prefix"], 4);
         assert_eq!(json["scores"]["legacy"]["random"]["computer"][0]["solver"], "Shortest");
-        assert_eq!(json["scores"]["current"]["random"]["recent"], serde_json::json!([7.5]));
+        assert_eq!(
+            json["scores"]["verified"]["random"]["recent"][0]["elapsed_ns"],
+            7_500_000_000u64
+        );
     });
 }
 
@@ -66,7 +69,7 @@ fn successive_writes_keep_two_previous_generations() {
             .unwrap()
             .map(|file| file.unwrap().path())
             .filter(|file| file.file_name().unwrap().to_string_lossy().contains(".backup-"))
-            .map(|file| Save::load_from(&file).boards["random"].recent.len())
+            .map(|file| Save::load_from(&file).boards["random"].recent().len())
             .collect();
         lengths.sort();
         assert_eq!(lengths, [2, 3]);
@@ -106,7 +109,7 @@ fn process_lock_survives_replacement_and_releases_on_exit() {
             let original = fs::read(path).unwrap();
             let mut second = Save::load_from(path);
             assert_eq!(second.status, Status::ReadOnly(Problem::Locked));
-            assert_eq!(second.boards["random"].recent, [4.0]);
+            assert_eq!(second.boards["random"].recent(), [entry(4.0)]);
             second.record("random", entry(9.0));
             assert!(Save::load_from(&path.with_extension("other")).writer.is_some());
             if abrupt {
@@ -161,7 +164,7 @@ fn failed_save_never_advances_backups_or_discards_changes() {
             FAIL.set(Some(point));
             save.record("random", entry(4.0));
             assert_eq!(save.status, Status::Failed, "{point:?}");
-            assert_eq!(save.boards["random"].recent.len(), 4);
+            assert_eq!(save.boards["random"].recent().len(), 4);
             assert_eq!(snapshot(path), before);
         });
     }
@@ -181,7 +184,7 @@ fn recovery_skips_bad_backups_and_keeps_each_damaged_input() {
             fs::write(path, damage).unwrap();
             let recovered = Save::load_from(path);
             assert_eq!(recovered.status, Status::Restored);
-            assert_eq!(recovered.boards["random"].recent, [1.0]);
+            assert_eq!(recovered.boards["random"].recent(), [entry(1.0)]);
         }
         let mut recovered = Save::load_from(path);
         assert_eq!(recovered.status, Status::Restored);
@@ -191,7 +194,7 @@ fn recovery_skips_bad_backups_and_keeps_each_damaged_input() {
         for damage in ["{bad one", "{bad two"] {
             assert!(files.values().any(|bytes| bytes == damage.as_bytes()));
         }
-        assert_eq!(Save::load_from(path).boards["random"].recent, [1.0, 8.0]);
+        assert_eq!(Save::load_from(path).boards["random"].recent(), [entry(1.0), entry(8.0)]);
     });
 }
 
@@ -242,7 +245,7 @@ fn migrated_progress_and_history_are_stable_across_reloads() {
             assert_eq!((again.legacy_chapters, again.chapters), (4, 6));
             assert_eq!(again.legacy["random"].computer[0].solver, Solver::Shortest);
             assert_eq!(again.legacy["random"].recent.len(), 15);
-            assert_eq!(again.boards["tetris"].recent, [15.75]);
+            assert_eq!(again.boards["tetris"].recent(), [entry(15.75)]);
             again.store();
             assert_eq!(fs::read(path).unwrap(), migrated);
         }
@@ -279,7 +282,7 @@ fn invalid_data_is_rejected_before_it_can_reach_a_board() {
         assert_eq!(codec::decode(bytes.as_bytes()).unwrap_err(), Problem::Damaged);
     }
     let mut invalid = Save::default();
-    invalid.boards.entry("random".into()).or_default().recent.push(f32::NAN);
+    invalid.legacy.entry("random".into()).or_default().recent.push(f32::NAN);
     assert_eq!(codec::encode(&invalid).unwrap_err(), Problem::Write);
 }
 
@@ -345,7 +348,7 @@ fn read_only_instances_can_see_a_restored_board() {
         let before = snapshot(path);
         let reader = Save::load_from(path);
         assert_eq!(reader.status, Status::ReadOnly(Problem::Locked));
-        assert_eq!(reader.boards["random"].recent, [1.0]);
+        assert_eq!(reader.boards["random"].recent(), [entry(1.0)]);
         assert_eq!(snapshot(path), before);
     });
 }
@@ -376,7 +379,7 @@ fn explicit_retry_saves_all_changes_once_and_rechecks_ownership() {
                 assert!(!save.unsaved);
                 let restored = Save::load_from(path);
                 assert!(restored.settings.inspection);
-                assert_eq!(restored.boards["random"].recent, [4.0]);
+                assert_eq!(restored.boards["random"].recent(), [entry(4.0)]);
             }
         });
     }
@@ -390,7 +393,7 @@ fn thousand_save_cycles() {
             let mut save = Save::load_from(path);
             assert_eq!(save.status, Status::Ready);
             if n > 1 {
-                assert_eq!(save.boards["random"].recent.last(), Some(&((n - 1) as f32)));
+                assert_eq!(save.boards["random"].recent().last(), Some(&entry((n - 1) as f32)));
             }
             save.record("random", entry(n as f32));
             assert_eq!(save.status, Status::Ready);
@@ -402,7 +405,12 @@ fn thousand_save_cycles() {
             .values()
             .filter(|bytes| !bytes.is_empty())
             .map(|bytes| {
-                *codec::decode(bytes).unwrap().boards["random"].recent.last().unwrap() as u32
+                codec::decode(bytes).unwrap().boards["random"]
+                    .recent()
+                    .last()
+                    .unwrap()
+                    .elapsed
+                    .as_secs()
             })
             .collect();
         last.sort();
@@ -422,4 +430,106 @@ fn oversized_input_stays_in_place() {
         assert!(save.unsaved);
         assert_eq!(fs::read(path).unwrap(), bytes);
     });
+}
+
+#[test]
+fn older_bests_outlive_the_thousand_most_recent_human_solves() {
+    with_save_file(|path| {
+        let mut save = Save::default();
+        for n in 1..=1_001 {
+            save.record("random", entry(n as f32));
+        }
+        fs::write(path, codec::encode(&save).unwrap()).unwrap();
+        let reloaded = Save::load_from(path);
+        let board = reloaded.board("random").unwrap();
+        assert_eq!(board.recent().len(), 1_000);
+        assert_eq!(board.recent()[0], entry(2.0));
+        assert_eq!(board.recent().last(), Some(&entry(1_001.0)));
+        assert_eq!(board.human().len(), 10);
+        assert_eq!(board.human()[0], entry(1.0));
+    });
+}
+
+#[test]
+fn version_two_current_scores_are_never_verified_retroactively() {
+    let save = codec::decode(include_bytes!("fixtures/version2.json")).unwrap();
+    assert!(save.boards.is_empty());
+}
+
+#[test]
+fn exact_measurements_and_both_earlier_groups_survive_two_reloads() {
+    use gameplay::{BoardId, ComputerTimes, Method, PaceClass};
+    use std::time::Duration;
+    with_save_file(|path| {
+        let mut old: serde_json::Value =
+            serde_json::from_slice(include_bytes!("fixtures/version2.json")).unwrap();
+        old["scores"]["legacy"] = old["scores"]["current"].clone();
+        let original = serde_json::to_vec(&old).unwrap();
+        fs::write(path, &original).unwrap();
+        let mut save = Save::load_from(path);
+        assert_eq!(fs::read(path).unwrap(), original);
+        assert!(save.boards.is_empty());
+        let human = Completion {
+            board: Some(BoardId::RANDOM),
+            method: None,
+            elapsed: Duration::from_nanos(10_009_999_999),
+            moves: 51,
+        };
+        save.record_completion(human, None, 200);
+        save.record_completion(
+            Completion { elapsed: human.elapsed - Duration::from_nanos(1), ..human },
+            None,
+            201,
+        );
+        for method in [Method::Shortest, Method::LayerByLayer] {
+            for speed in [PaceClass::Fast, PaceClass::Normal, PaceClass::Slow, PaceClass::Mixed] {
+                let search = Duration::from_nanos(12_456_789);
+                let times = ComputerTimes { speed, search, playback: human.elapsed - search };
+                let rank = save.record_completion(
+                    Completion { method: Some(method), ..human },
+                    Some(times),
+                    300,
+                );
+                assert_eq!(rank, (speed != PaceClass::Mixed).then_some(1));
+            }
+        }
+        let board = save.boards["random"].clone();
+        assert_eq!(board.computer().len(), 8);
+        assert_eq!(board.human()[0].at, 201);
+        assert_eq!(format_elapsed(board.human()[0].elapsed), "10.00");
+        drop(save);
+        for _ in 0..2 {
+            let mut save = Save::load_from(path);
+            assert_eq!(save.status, Status::Ready);
+            assert_eq!(save.boards["random"], board);
+            assert_eq!(save.previous["random"].human[0].seconds, 121.3);
+            assert_eq!(save.legacy["random"].recent.len(), 15);
+            save.store();
+            assert_eq!(save.status, Status::Ready);
+        }
+    });
+}
+
+#[test]
+fn malformed_verified_results_are_rejected_before_publication() {
+    let source = include_bytes!("../../../../art/screenshots/scores.json");
+    let original = codec::decode(source).unwrap();
+    assert_eq!(original.boards["random"].computer().len(), 5);
+    for (field, invalid) in [
+        ("result/elapsed_ns", serde_json::json!(0)),
+        ("result/moves", serde_json::json!(0)),
+        ("search_ns", serde_json::json!(u64::MAX)),
+        ("playback_ns", serde_json::json!(0)),
+        ("speed", serde_json::json!("Unknown")),
+        ("method", serde_json::json!("Human")),
+        ("solved", serde_json::json!(false)),
+    ] {
+        let mut doc: serde_json::Value = serde_json::from_slice(source).unwrap();
+        *doc.pointer_mut(&format!("/scores/verified/random/computer/0/{field}")).unwrap() = invalid;
+        assert_eq!(
+            codec::decode(&serde_json::to_vec(&doc).unwrap()).unwrap_err(),
+            Problem::Damaged,
+            "{field}"
+        );
+    }
 }

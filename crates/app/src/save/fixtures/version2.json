@@ -1,0 +1,181 @@
+{
+ "version": 2,
+ "settings": {
+  "sound": true,
+  "inspection": false,
+  "speed": "Normal"
+ },
+ "tutorial": {
+  "visible_prefix": 4,
+  "legacy_prefix": 0
+ },
+ "scores": {
+  "current": {
+   "random": {
+    "human": [
+     {
+      "seconds": 121.3,
+      "moves": 118,
+      "solver": "Human",
+      "at": 1797336000
+     },
+     {
+      "seconds": 126.5,
+      "moves": 131,
+      "solver": "Human",
+      "at": 1797854400
+     },
+     {
+      "seconds": 128.6,
+      "moves": 109,
+      "solver": "Human",
+      "at": 1797163200
+     },
+     {
+      "seconds": 129.9,
+      "moves": 126,
+      "solver": "Human",
+      "at": 1796472000
+     },
+     {
+      "seconds": 133.8,
+      "moves": 122,
+      "solver": "Human",
+      "at": 1798113600
+     },
+     {
+      "seconds": 137.4,
+      "moves": 140,
+      "solver": "Human",
+      "at": 1798027200
+     },
+     {
+      "seconds": 138.7,
+      "moves": 117,
+      "solver": "Human",
+      "at": 1796731200
+     },
+     {
+      "seconds": 140.8,
+      "moves": 133,
+      "solver": "Human",
+      "at": 1797940800
+     },
+     {
+      "seconds": 144.2,
+      "moves": 125,
+      "solver": "Human",
+      "at": 1797249600
+     },
+     {
+      "seconds": 149.7,
+      "moves": 138,
+      "solver": "Human",
+      "at": 1796644800
+     }
+    ],
+    "recent": [
+     171.3,
+     158.9,
+     163.2,
+     149.7,
+     155.1,
+     140.8,
+     151.6,
+     137.4,
+     144.2,
+     129.9,
+     138.7,
+     126.5,
+     133.8,
+     121.3,
+     128.6
+    ],
+    "computer": [
+     {
+      "seconds": 5.12,
+      "moves": 18,
+      "solver": "Shortest",
+      "at": 1798200000
+     },
+     {
+      "seconds": 5.41,
+      "moves": 19,
+      "solver": "Shortest",
+      "at": 1798200000
+     },
+     {
+      "seconds": 39.87,
+      "moves": 141,
+      "solver": "LayerByLayer",
+      "at": 1798200000
+     }
+    ]
+   },
+   "checkerboard": {
+    "human": [
+     {
+      "seconds": 8.7,
+      "moves": 6,
+      "solver": "Human",
+      "at": 1798113600
+     },
+     {
+      "seconds": 9.6,
+      "moves": 8,
+      "solver": "Human",
+      "at": 1796817600
+     },
+     {
+      "seconds": 11.2,
+      "moves": 6,
+      "solver": "Human",
+      "at": 1797681600
+     },
+     {
+      "seconds": 12.1,
+      "moves": 6,
+      "solver": "Human",
+      "at": 1798113600
+     },
+     {
+      "seconds": 14.8,
+      "moves": 6,
+      "solver": "Human",
+      "at": 1798027200
+     }
+    ],
+    "recent": [
+     14.8,
+     11.2,
+     9.6,
+     12.1,
+     8.7
+    ],
+    "computer": []
+   },
+   "tetris": {
+    "human": [
+     {
+      "seconds": 33.4,
+      "moves": 16,
+      "solver": "Human",
+      "at": 1797076800
+     },
+     {
+      "seconds": 41.9,
+      "moves": 22,
+      "solver": "Human",
+      "at": 1797076800
+     }
+    ],
+    "recent": [
+     41.9,
+     33.4
+    ],
+    "computer": []
+   }
+  },
+  "legacy": {}
+ }
+}

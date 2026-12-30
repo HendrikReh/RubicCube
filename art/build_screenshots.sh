@@ -35,6 +35,7 @@ run() {
 if [[ -z ${CONVERT_ONLY:-} ]]; then
     cargo build --release -p rubiccube --features script
     run play scores
+    run boards scores
     run learn scores
     run patterns fresh
     run turns fresh
@@ -50,7 +51,7 @@ picture() {
 }
 
 mkdir -p "$out"
-for name in window hint solved shortest inspection scores about coach mistake learn demo; do
+for name in window hint solved shortest inspection scores earlier about coach mistake learn demo; do
     picture $name $name
 done
 picture ${LAYERS:-layers-4} layers
