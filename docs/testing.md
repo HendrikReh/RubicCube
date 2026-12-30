@@ -46,3 +46,38 @@ category. It prints the seed and reduced notation, and appends them to the
 seed file when writable. Keep that line with the fix. On a read-only checkout,
 copy the printed line without the `RUBIC_SEED=` prefix. The notation after
 `#` remains useful if the generator changes.
+
+## Deterministic visual references
+
+The [reference frames](../art/references) capture the application at
+`004a01d` with the script-only capture controls added before gameplay migration.
+The host was an Apple M4 Pro running macOS 27.3 with Metal and a 3840 × 2160
+60 Hz display. Use the same OS, adapter and fonts for pixel comparisons.
+The two scale factors are explicit Bevy overrides (1× and 2× Retina density).
+The window is 1280 × 820 logical pixels except for the minimum of 960 × 640.
+
+Build the script app and use Python 3 and ImageMagick 7 on a Mac with a
+visible desktop. Use new output directories for each capture.
+
+```sh
+cargo build --locked -p rubiccube --features script
+python3 scripts/visual_refs.py capture --app target/debug/rubiccube --out target/first
+python3 scripts/visual_refs.py capture --app target/debug/rubiccube --out target/second
+python3 scripts/visual_refs.py compare target/first target/second
+python3 scripts/visual_refs.py compare art/references target/first
+```
+
+Each launch uses a disposable home and copy of the scores fixture. Setting
+`RUBIC_SCALE` in a script build also fixes simulation time at 1/30 second per
+update and omits the changing Git revision in About. The
+[steps](../art/screenshots/reference.txt) cover a solved cube, scores, Tetris,
+a hint, a moving half turn, a lesson, a mistake, demonstration playback,
+About and the minimum window. The fixed demonstration avoids parallel solver
+timing. The website's promotional assets are separate.
+
+A comparison requires exactly ten frames at each scale and checks dimensions
+before comparing the peak absolute difference of decoded sRGB channels.
+Allow one level out of 255 for rounding. A larger difference anywhere fails.
+Investigate and inspect changes before accepting a new baseline. For an
+approved refresh, encode each PNG using `cwebp -lossless -exact -m 3` and
+compare the resulting WebP directory with the source captures again.

@@ -85,6 +85,10 @@ fn system() -> Option<String> {
 /// "0.1.0 (9216a58)", with the commit it was built from.
 fn version() -> String {
     let version = env!("CARGO_PKG_VERSION");
+    #[cfg(feature = "script")]
+    if crate::script::reference_scale().is_some() {
+        return version.to_owned();
+    }
     match env!("BUILD") {
         "" => version.to_owned(),
         build => format!("{version} ({build})"),

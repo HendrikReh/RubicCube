@@ -1,0 +1,52 @@
+# Visual regression suite. Use scripts/visual_refs.py with the scores fixture.
+wait 2
+shot solved.png
+press "Scores"
+scroll 60 780 0
+wait 0.4
+shot scores.png
+press "Play"
+press "Tetris"
+scroll 60 780 0
+until idle 20
+wait 0.5
+shot scramble.png
+press "Hint"
+scroll 60 780 0
+wait 0.8
+shot hint.png
+press "Hide hint"
+scroll 60 780 0
+turns 0.033 R2
+shot mid-turn.png
+until idle 5
+press "Solved cube"
+press "Tutorial"
+press "2. Read the moves"
+scroll 60 780 0
+wait 0.5
+shot lesson.png
+disobey
+wait 0.6
+shot mistake.png
+press "Stop"
+press "Solved cube"
+press "Learn"
+press "3. Middle layer"
+press "Show it on the cube"
+scroll 60 780 0
+wait 0.9
+shot playback.png
+press "Solved cube"
+press "Play"
+press "About"
+scroll 60 780 0
+wait 0.5
+shot about.png
+press "Close"
+scroll 60 580 0
+size 960 640
+wait 1
+shot minimum.png
+wait 1
+quit

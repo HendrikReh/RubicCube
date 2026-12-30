@@ -90,6 +90,11 @@ fn fixture_path(path: &Path) -> Option<PathBuf> {
 /// A window that macOS keeps drawing without being in anyone's way: on top, in
 /// the corner, and clicks go through it.
 pub fn window_plugin(mut window: Window) -> WindowPlugin {
+    if let Some(scale) = reference_scale() {
+        let size = window.resolution.size();
+        window.resolution.set_scale_factor_override(Some(scale));
+        window.resolution.set(size.x, size.y);
+    }
     window.focused = false;
     window.window_level = WindowLevel::AlwaysOnTop;
     window.position = WindowPosition::At(IVec2::new(2540, 1300));
@@ -100,11 +105,26 @@ pub fn window_plugin(mut window: Window) -> WindowPlugin {
     }
 }
 
+/// Fixed scale and simulation clock are opt-in for the reference suite.
+pub fn reference_scale() -> Option<f32> {
+    match std::env::var("RUBIC_SCALE").as_deref() {
+        Ok("1") => Some(1.0),
+        Ok("2") => Some(2.0),
+        Ok(_) => panic!("RUBIC_SCALE must be 1 or 2"),
+        Err(_) => None,
+    }
+}
+
 pub struct ScriptPlugin;
 
 impl Plugin for ScriptPlugin {
     fn build(&self, app: &mut App) {
         let Some(path) = std::env::var_os("RUBIC_SCRIPT") else { return };
+        if reference_scale().is_some() {
+            app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                1.0 / 30.0,
+            )));
+        }
         let text = std::fs::read_to_string(&path).expect("script can be read");
         let commands = text
             .lines()
