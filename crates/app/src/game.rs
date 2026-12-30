@@ -262,7 +262,7 @@ pub fn solve(method: Method, game: &mut Game, puzzle: &Puzzle, time: &Time<Real>
     }
     // Only an untouched starting position counts as the computer's own solve.
     let untouched = matches!(game.phase, Phase::Ready | Phase::Inspecting { .. });
-    game.assisted = !untouched || game.setup.board().is_none();
+    game.assisted |= !untouched || game.setup.board().is_none();
     game.method = method;
     game.moves = 0;
     game.thinking = None;
@@ -377,6 +377,10 @@ pub fn follow(
         match by {
             By::Player => {
                 if !turn.is_whole_cube() {
+                    // A turn and Solve can arrive together, before the clock starts.
+                    if game.phase == Phase::Computing {
+                        game.assisted = true;
+                    }
                     game.moves += 1;
                 }
                 if game.undoing > 0 {

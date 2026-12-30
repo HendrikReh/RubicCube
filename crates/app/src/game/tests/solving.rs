@@ -50,3 +50,60 @@ fn an_unsolved_cube_at_the_end_of_playback_never_scores() {
     assert_eq!(session.get::<Game>().phase, Phase::Idle);
     assert!(session.get::<Save>().boards.is_empty());
 }
+
+#[test]
+fn hints_stay_disqualifying_until_a_new_setup() {
+    for method in [Method::Shortest, Method::LayerByLayer] {
+        let mut session = tetris();
+        session.act(Action::Hint);
+        session.act(Action::Hint);
+        session.settle();
+        assert_eq!(session.get::<Game>().phase, Phase::Ready);
+        session.act(Action::Solve(method));
+        session.settle();
+        assert!(session.get::<Puzzle>().cube.is_solved());
+        assert!(session.get::<Save>().boards.is_empty(), "{method:?}");
+
+        session.act(pattern("tetris"));
+        session.settle();
+        session.act(Action::Solve(method));
+        session.settle();
+        assert_eq!(session.get::<Save>().boards["tetris"].computer.len(), 1);
+    }
+}
+
+#[test]
+fn taking_over_a_queued_player_turn_is_assisted() {
+    let mut session = tetris();
+    session.turns("U");
+    session.act(Action::Solve(Method::LayerByLayer));
+    session.settle();
+    assert!(session.get::<Puzzle>().cube.is_solved());
+    assert!(session.get::<Save>().boards.is_empty());
+}
+
+#[test]
+fn post_turn_hint_and_playback_pause_each_prevent_a_record() {
+    let mut session = tetris();
+    session.turns("U");
+    session.settle();
+    session.act(Action::Hint);
+    session.settle();
+    session.act(Action::Solve(Method::LayerByLayer));
+    session.settle();
+    assert!(session.get::<Puzzle>().cube.is_solved());
+    assert!(session.get::<Save>().boards.is_empty());
+
+    session.act(pattern("six-spots"));
+    session.settle();
+    session.act(Action::Solve(Method::LayerByLayer));
+    session.run_jobs();
+    session.frame(16);
+    session.act(Action::PlayPause);
+    session.settle();
+    assert_eq!(session.get::<Game>().phase, Phase::Computer);
+    session.act(Action::PlayPause);
+    session.settle();
+    assert!(session.get::<Puzzle>().cube.is_solved());
+    assert!(session.get::<Save>().boards.is_empty());
+}

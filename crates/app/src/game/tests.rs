@@ -66,6 +66,7 @@ impl Session {
             self.frame(16);
             if self.get::<Puzzle>().is_idle()
                 && !self.get::<Jobs>().is_busy()
+                && self.get::<Game>().phase != Phase::Computing
                 && !self.get::<Playback>().playing
                 && !self.get::<Coach>().showing
             {
