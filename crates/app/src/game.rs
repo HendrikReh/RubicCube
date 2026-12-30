@@ -21,7 +21,7 @@ use std::time::Duration;
 /// Building the tables takes a moment, so it happens once, in the background.
 static SOLVER: LazyLock<Solver> = LazyLock::new(Solver::new);
 
-use gameplay::{Completion, PositionId};
+use gameplay::{Completion, Request, Requests, Work};
 pub use gameplay::{Method, Phase, Setup};
 
 /// Target zero spends the soft budget looking for improvements on an unsolved cube.
@@ -98,182 +98,198 @@ impl Game {
     }
 }
 
-/// Work done off the main thread.
+/// Exactly one setup or solution worker can own the current position.
 #[derive(Resource, Default)]
 pub struct Jobs {
-    position: Option<Job<(Cube, Vec<Turn>)>>,
-    solution: Option<Job<Found>>,
+    requests: Requests,
+    active: Option<Job>,
 }
 
 enum Found {
+    Setup(cube::Rot, Vec<Turn>),
     Turns(Vec<Turn>, Duration),
     Steps(Vec<method::Step>, Duration),
 }
 
 impl Jobs {
     pub fn is_busy(&self) -> bool {
-        self.position.is_some() || self.solution.is_some()
+        self.active.is_some()
+    }
+
+    pub fn cancel(&mut self) {
+        self.requests.cancel();
+        self.active = None;
+    }
+
+    fn poll(
+        &mut self,
+        session: &gameplay::Session,
+        cube: &Cube,
+    ) -> Option<(Request, Result<Found, SolveError>)> {
+        let frame = cube.orientation();
+        if self.active.is_none() || !self.requests.current(session, frame) {
+            self.cancel();
+            let request = self.requests.start(session, frame)?;
+            let input = cube.clone();
+            self.active =
+                Some(spawn_job(request, move |cancel| run(request.work(), &input, cancel)));
+        }
+        let job = self.active.as_mut()?;
+        let (request, result) = block_on(poll_once(&mut job.task))?;
+        self.active = None;
+        self.requests.consume(request, session, frame).then_some((request, result))
     }
 }
 
 // A task can be running synchronous CPU work when Bevy drops its future.
 // Signal the workers before releasing the task handle.
-struct Job<T> {
-    position: PositionId,
+struct Job {
     cancel: Cancellation,
-    task: Task<Result<T, SolveError>>,
+    task: Task<(Request, Result<Found, SolveError>)>,
 }
 
-impl<T> Drop for Job<T> {
+impl Drop for Job {
     fn drop(&mut self) {
         self.cancel.cancel();
     }
 }
 
-fn spawn_job<T: Send + 'static>(
-    position: PositionId,
-    work: impl FnOnce(&Cancellation) -> Result<T, SolveError> + Send + 'static,
-) -> Job<T> {
+fn spawn_job(
+    request: Request,
+    work: impl FnOnce(&Cancellation) -> Result<Found, SolveError> + Send + 'static,
+) -> Job {
     let pool = AsyncComputeTaskPool::get();
     let cancel = Cancellation::default();
     let signal = cancel.clone();
     let job = async move {
-        signal.check()?;
-        work(&signal)
+        let result = signal.check().and_then(|()| work(&signal));
+        (request, result)
     };
     #[cfg(not(test))]
     let task = pool.spawn(job);
     // Headless tests explicitly tick this executor to control when results arrive.
     #[cfg(test)]
     let task = pool.spawn_local(job);
-    Job { position, cancel, task }
+    Job { cancel, task }
 }
 
 pub fn warm_up_solver() {
     AsyncComputeTaskPool::get().spawn(async { LazyLock::force(&SOLVER) }).detach();
 }
 
-/// Works out a starting position; [`collect_jobs`] then has it set up.
-pub fn begin(setup: Setup, game: &mut Game, jobs: &mut Jobs) {
-    jobs.solution = None;
-    game.clear_presentation();
-    jobs.position = Some(spawn_job(game.session.position(), move |cancel| {
-        let mut rng = fastrand::Rng::new();
-        Ok(match setup {
-            Setup::Free => (Cube::solved(), Vec::new()),
-            Setup::Random => (Cube::solved(), SOLVER.random_scramble(&mut rng, cancel)?),
-            Setup::Pattern(pattern) => (Cube::solved(), pattern.turns()),
-            Setup::Practice { stage, .. } => {
-                let position = method::practice_position(
-                    stage,
-                    || Ok(Cube::from_sequence(&SOLVER.random_scramble(&mut rng, cancel)?)),
-                    cancel,
-                )?;
-                let limits = Limits { target: 21, time: Duration::from_millis(100) };
-                let solution = SOLVER.solve(&position, limits, cancel)?;
-                let start = Cube::solved().reoriented(&position.orientation());
-                (start, inverse_sequence(&solution.turns))
-            }
-        })
-    }));
+fn run(work: Work, cube: &Cube, cancel: &Cancellation) -> Result<Found, SolveError> {
+    let mut rng = fastrand::Rng::new();
+    Ok(match work {
+        Work::Prepare(Setup::Free) => Found::Setup(cube::Rot::IDENTITY, Vec::new()),
+        Work::Prepare(Setup::Random) => {
+            Found::Setup(cube::Rot::IDENTITY, SOLVER.random_scramble(&mut rng, cancel)?)
+        }
+        Work::Prepare(Setup::Pattern(pattern)) => {
+            Found::Setup(cube::Rot::IDENTITY, pattern.turns())
+        }
+        Work::Prepare(Setup::Practice { stage, .. }) => {
+            let position = method::practice_position(
+                stage,
+                || Ok(Cube::from_sequence(&SOLVER.random_scramble(&mut rng, cancel)?)),
+                cancel,
+            )?;
+            let limits = Limits { target: 21, time: Duration::from_millis(100) };
+            let solution = SOLVER.solve(&position, limits, cancel)?;
+            Found::Setup(position.orientation(), inverse_sequence(&solution.turns))
+        }
+        Work::Solve(Method::Shortest) => {
+            let solution = SOLVER.solve(cube, SHORT_SOLUTION_LIMITS, cancel)?;
+            Found::Turns(solution.turns, solution.elapsed)
+        }
+        Work::Solve(Method::LayerByLayer) => {
+            let started = std::time::Instant::now();
+            let steps = method::plan(cube, cancel)?;
+            Found::Steps(steps, started.elapsed())
+        }
+    })
 }
 
-/// Starts the search once the last turn has come to rest, and picks up results.
+/// Check the response against the requested operation before publishing it.
+fn publish(
+    request: Request,
+    found: Found,
+    game: &mut Game,
+    puzzle: &mut Puzzle,
+    playback: &mut Playback,
+) -> Result<(), SolveError> {
+    let mut candidate = Playback::default();
+    let thinking = match (request.work(), found) {
+        (Work::Prepare(setup), Found::Setup(frame, turns)) => {
+            let start = Cube::solved().reoriented(&frame);
+            let mut end = start.clone();
+            end.apply_all(&turns);
+            match setup {
+                Setup::Practice { stage, .. } if method::current_stage(&end) != Some(stage) => {
+                    return Err(SolveError::InvalidPlan);
+                }
+                Setup::Random | Setup::Pattern(_)
+                    if end.is_solved() || frame != cube::Rot::IDENTITY =>
+                {
+                    return Err(SolveError::InvalidSolution);
+                }
+                _ => {}
+            }
+            game.session
+                .prepared(request.position(), &start, turns)
+                .map_err(|_| SolveError::InvalidSolution)?;
+            playback.clear();
+            puzzle.reset(start);
+            for &turn in game.session.scramble() {
+                puzzle.push(turn, By::Setup);
+            }
+            return Ok(());
+        }
+        (Work::Solve(Method::Shortest), Found::Turns(turns, thinking)) => {
+            candidate.load_turns(turns, true);
+            thinking
+        }
+        (Work::Solve(Method::LayerByLayer), Found::Steps(steps, thinking)) => {
+            method::validate_plan(&puzzle.cube, &steps)?;
+            candidate.load_plan(steps, true);
+            thinking
+        }
+        _ => return Err(SolveError::InvalidSolution),
+    };
+    if !candidate.solves(&puzzle.cube) {
+        return Err(SolveError::InvalidSolution);
+    }
+    game.session.loaded(request.position()).map_err(|_| SolveError::InvalidSolution)?;
+    game.thinking = Some(thinking);
+    *playback = candidate;
+    Ok(())
+}
+
+/// Wait for the last player turn before taking the search snapshot. A setup
+/// replaces any old motion and can start immediately.
 pub fn collect_jobs(
     mut jobs: ResMut<Jobs>,
     mut game: ResMut<Game>,
     mut puzzle: ResMut<Puzzle>,
     mut playback: ResMut<Playback>,
 ) {
-    // A reset, lesson or demo can replace setup before its worker returns.
-    if game.phase() != Phase::Preparing {
-        jobs.position = None;
-    } else if let Some(task) = &mut jobs.position
-        && let Some(result) = block_on(poll_once(&mut task.task))
-    {
-        let requested = task.position;
-        jobs.position = None;
-        if requested != game.session.position() {
-            return;
+    let ready = match Work::pending(&game.session) {
+        Some(Work::Prepare(_)) => true,
+        Some(Work::Solve(_)) => puzzle.is_idle(),
+        None => false,
+    };
+    if !ready {
+        if jobs.is_busy() {
+            jobs.cancel();
         }
+        return;
+    }
+    let Some((request, result)) = jobs.poll(&game.session, &puzzle.cube) else { return };
+    if let Err(error) =
+        result.and_then(|found| publish(request, found, &mut game, &mut puzzle, &mut playback))
+    {
+        warn!("Discarding {:?}: {error}", request.work());
         playback.clear();
-        let (start, turns) = match result {
-            Ok(data) => data,
-            Err(error) => {
-                warn!("Setup stopped: {error}");
-                game.abandon();
-                return;
-            }
-        };
-        if game.session.prepared(requested, &start, turns).is_err() {
-            game.abandon();
-            return;
-        }
-        puzzle.reset(start);
-        for &turn in game.session.scramble() {
-            puzzle.push(turn, By::Setup);
-        }
-    }
-
-    if let Phase::Computing(method) = game.phase()
-        && jobs.solution.is_none()
-        && puzzle.is_idle()
-    {
-        let cube = puzzle.cube.clone();
-        jobs.solution = Some(spawn_job(game.session.position(), move |cancel| {
-            Ok(match method {
-                Method::Shortest => {
-                    let solution = SOLVER.solve(&cube, SHORT_SOLUTION_LIMITS, cancel)?;
-                    Found::Turns(solution.turns, solution.elapsed)
-                }
-                Method::LayerByLayer => {
-                    let started = std::time::Instant::now();
-                    let steps = method::plan(&cube, cancel)?;
-                    Found::Steps(steps, started.elapsed())
-                }
-            })
-        }));
-    }
-    if !matches!(game.phase(), Phase::Computing(_)) {
-        jobs.solution = None;
-    } else if let Some(task) = &mut jobs.solution
-        && let Some(result) = block_on(poll_once(&mut task.task))
-    {
-        let requested = task.position;
-        jobs.solution = None;
-        if requested != game.session.position() {
-            return;
-        }
-        let found = match result {
-            Ok(found) => found,
-            Err(error) => {
-                warn!("Solve stopped: {error}");
-                playback.clear();
-                game.abandon();
-                return;
-            }
-        };
-        let thinking = match found {
-            Found::Turns(turns, thinking) => {
-                playback.load_turns(turns, true);
-                thinking
-            }
-            Found::Steps(steps, thinking) => {
-                playback.load_plan(steps, true);
-                thinking
-            }
-        };
-        if !playback.solves(&puzzle.cube) {
-            warn!("Discarding a solution that does not solve the current cube");
-            playback.clear();
-            game.abandon();
-            return;
-        }
-        game.thinking = Some(thinking);
-        if game.session.loaded(requested).is_err() {
-            playback.clear();
-            game.abandon();
-        }
+        game.abandon();
     }
 }
 

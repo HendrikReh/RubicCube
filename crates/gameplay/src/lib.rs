@@ -126,3 +126,6 @@ pub use history::{By, History, Started, TurnId};
 
 mod command;
 pub use command::{Coaching, Command, Controls, Demo, Event};
+
+mod request;
+pub use request::{Request, Requests, Work};

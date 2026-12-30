@@ -1,7 +1,7 @@
 //! Everything a button or a shortcut can do, in one place.
 
 use crate::coach::{Coach, Finished};
-use crate::game::{self, Game, Jobs, Method, Phase, Setup};
+use crate::game::{Game, Jobs, Method, Phase, Setup};
 use crate::lessons::{CHAPTER_COUNT, CHAPTERS, Pieces};
 use crate::playback::Playback;
 use crate::puzzle::{By, Pace, Puzzle, TurnBegan};
@@ -316,7 +316,7 @@ pub fn perform(
             if puzzle.is_held() {
                 puzzle.new_session();
             }
-            *jobs = Jobs::default();
+            jobs.cancel();
         }
         match event {
             Event::Prepare(setup) => {
@@ -329,7 +329,7 @@ pub fn perform(
                     Setup::Practice { .. } => Tab::Tutorial,
                     _ => Tab::Play,
                 };
-                game::begin(setup, &mut game, &mut jobs);
+                game.clear_presentation();
             }
             Event::Lesson(id) => {
                 game.reset_view(&mut puzzle, &mut playback, Cube::solved());
@@ -342,7 +342,7 @@ pub fn perform(
                 coach.stop();
                 playback.clear();
                 screen.demo = None;
-                *jobs = Jobs::default();
+                jobs.cancel();
                 game.thinking = None;
             }
             Event::Hint => {

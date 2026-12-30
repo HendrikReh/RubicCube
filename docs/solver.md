@@ -15,23 +15,51 @@ A second check tests the live cube at the end of playback. Finishing the list
 of moves alone cannot earn a score. The [regression cases](../crates/app/src/game/tests/solving.rs)
 cover both methods across a corner, an invalid response and truncated playback.
 
-The app keeps the cancellation token with its task handle. The worker has a
-clone of the token and its own copy of the position. Only a job still held by
-the app can supply a result.
+## Request ownership
+
+[Requests](../crates/gameplay/src/request.rs) tracks one outstanding request
+per puzzle. The ticket captures a serial number, session, position revision,
+logical orientation and requested setup or solving method. The serial changes
+even for a retry of the same operation on the same position. The
+[Bevy adapter](../crates/app/src/game.rs) owns one task handle and a fresh
+cancellation token. A worker gets a snapshot of the cube and returns its
+ticket with either a result or an error. It never writes to the live cube.
+
+Setup can replace a moving puzzle. A solve waits until the last player turn
+has settled before copying the cube. At each poll the adapter cancels work
+that no longer matches the current session, revision, frame or operation.
+If the new position still needs a solution, it starts again on that
+position. Stop and replacement discard the old handle and signal cancellation
+without waiting for a worker to exit. Shared search tables survive cancellation.
+
+The adapter consumes the matching ticket once, before interpreting success
+or failure. A superseded response cannot abandon the replacement session.
+For a current request, a failure leaves the cube in untimed free play. A
+setup supplies a starting rotation and turns. The adapter checks the resulting
+position, including the requested stage for practice. The session checks named
+patterns against the catalogue and verifies the setup again after the motion
+acknowledgements. Solution playback is built privately, checked against the
+live cube and only then published. The [setup tests](../crates/app/src/game/tests/setup.rs)
+and [solver tests](../crates/app/src/game/tests/solving.rs) cover replacement,
+frame changes, stale revisions, cancellation and late errors.
 
 ```mermaid
 flowchart TD
-    Request[Copy the current cube] --> Search[Two-phase search]
-    Request --> Lesson[Teaching planner]
-    Search --> Replay[Replay in the input frame]
-    Lesson --> Stages[Check lesson stages and focus]
-    Stages --> Replay
-    Replay -->|Valid and still current| Playback[Load playback]
-    Replay -->|Invalid| Free[Untimed free play]
+    Start[Issue request and copy cube] --> Worker[Prepare setup, search or plan]
+    Start -->|Stopped or replaced| Cancel[Signal cancellation and drop handle]
+    Worker --> Ticket{Current ticket?}
+    Ticket -->|No| Drop[Discard result or error]
+    Ticket -->|Yes| Consume[Consume once]
+    Consume -->|Setup| Setup[Validate start, turns and target]
+    Setup -->|Valid| Motion[Mix and verify acknowledgements]
+    Consume -->|Solution| Replay[Validate and replay on a copy]
+    Replay -->|Valid| Playback[Publish playback]
     Playback --> Check{Live cube solved?}
     Check -->|Yes| Score[Check eligibility]
-    Check -->|No| Free
-    Request -->|Stopped or replaced| Cancel[Signal cancellation and drop the job]
+    Check -->|No| Free[Untimed free play]
+    Consume -->|Worker error| Free
+    Replay -->|Invalid| Free
+    Setup -->|Invalid| Free
 ```
 
 ## Requesting a solution

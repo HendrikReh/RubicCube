@@ -116,3 +116,21 @@ fn replacement_search_cannot_adopt_the_stopped_solution() {
     session.settle();
     assert!(session.get::<Puzzle>().cube.is_solved());
 }
+
+#[test]
+fn malformed_setup_is_rejected_before_it_replaces_the_displayed_cube() {
+    for setup in [Setup::Random, Setup::Practice { stage: Stage::WhiteCross, only: true }] {
+        let mut session = Session::new();
+        session.act(pattern("tetris"));
+        session.settle();
+        let before = session.get::<Puzzle>().cube.clone();
+        session.act(Action::Setup(setup));
+        solving::inject(
+            &mut session,
+            Ok(Found::Setup(cube::Rot::IDENTITY, parse_sequence("R R'").unwrap())),
+        );
+        session.settle();
+        assert_eq!(session.get::<Puzzle>().cube, before);
+        assert_free(&session);
+    }
+}
