@@ -81,3 +81,29 @@ Allow one level out of 255 for rounding. A larger difference anywhere fails.
 Investigate and inspect changes before accepting a new baseline. For an
 approved refresh, encode each PNG using `cwebp -lossless -exact -m 3` and
 compare the resulting WebP directory with the source captures again.
+
+## Gameplay transitions
+
+Run `cargo test --locked -p gameplay`. The [transition matrix](../crates/gameplay/tests/transitions.rs)
+starts from fifteen reachable prefixes, covering all session phases. It distinguishes
+partial and complete setup, both kinds of completion and running and paused demos.
+Each of the 24 commands starts with a fresh copy. The test checks acceptance and destination,
+compares the entire session on rejection, and tries stale results after Stop, reset
+and replacement. The portable tests supply settlement and cube observations
+directly. The app regression suite also drives the animation queue.
+
+The generator runs 100 commands for each seed from 0 through 999. It inserts
+arbitrary commands into common paths and checks rejection, position identity,
+permanent disqualification, finish time and score eligibility. On failure it
+deletes commands while preserving the failure category. Reproduce the full
+sequence by seed or the reduced trace by command names.
+
+```sh
+RUBIC_SESSION_SEED=42 cargo test --locked -p gameplay --test transitions generated_transitions
+RUBIC_SESSION_TRACE='New Prepared Ack Ready Hint Compute Load Move Finish' cargo test --locked -p gameplay --test transitions generated_transitions
+```
+
+Each command advances the injected clock by 17 ms except `Expire`, which
+advances it by 16 seconds. `Start` reports a committed layer movement,
+`Player` or `Move` reports settlement, `Orient` reports a frame change, and `Finish` supplies a solved cube.
+Use `Unsolved` to challenge the completion guard.
