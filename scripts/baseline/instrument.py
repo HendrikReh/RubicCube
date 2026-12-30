@@ -23,18 +23,24 @@ insert("script.rs", '        "quit" => {', '''
         "probe-stop" => {
             world.write_message(crate::actions::Action::Stop);
         }''')
-insert("game.rs", "/// Building the tables",
-       "pub static STOP: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);")
+insert("game.rs", "/// Building the tables", """
+pub type Stop = std::sync::Arc<std::sync::OnceLock<std::time::Instant>>;
+pub static STOP: std::sync::Mutex<Option<Stop>> = std::sync::Mutex::new(None);""")
+# Give each search a distinct timestamp. A late worker must never observe
+# a later request's Stop, even if it runs past the gap between samples.
+insert("game.rs", "        jobs.solution = Some(AsyncComputeTaskPool", """
+        let probe_stop = Stop::default();
+        *STOP.lock().unwrap() = Some(probe_stop.clone());""")
 insert("actions.rs", "                let guided = coach.is_guiding();", """
                 assert_eq!(game.phase, Phase::Computing);
-                *game::STOP.lock().unwrap() = Some(std::time::Instant::now());""")
+                game::STOP.lock().unwrap().as_ref().unwrap().set(std::time::Instant::now()).unwrap();""")
 insert("game.rs", "                    Found::Turns(solution.turns", """
-                    if let Some(stop) = STOP.lock().unwrap().take() {
+                    if let Some(stop) = probe_stop.get() {
                         println!("probe worker {}", stop.elapsed().as_secs_f64() * 1000.0);
                     }""")
 insert("game.rs", "    if game.phase != Phase::Computing {", """
     if jobs.solution.is_some() && game.phase != Phase::Computing {
-        if let Some(stop) = *STOP.lock().unwrap() {
+        if let Some(stop) = STOP.lock().unwrap().as_ref().and_then(|stamp| stamp.get()) {
             println!("probe detach {}", stop.elapsed().as_secs_f64() * 1000.0);
         }
     }""")

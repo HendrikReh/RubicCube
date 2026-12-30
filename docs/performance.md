@@ -54,6 +54,41 @@ order, compiler activity and worker scheduling varied between samples.
 The seed reproduces the positions. It does not fix wall time or guarantee
 that parallel workers return the same sequence.
 
+## Milestone 3 comparison
+
+The same M4 Pro ran the full release benchmark at `cb68b03` after result
+validation and cancellation were added. It used the original flags, seed,
+warm-up, 200 positions and percentile convention. Both runs use target zero.
+
+| Budget | Mean moves | Median | P95 |
+| --- | ---: | ---: | ---: |
+| 100 ms | 18.79 | 120.3 ms | 163.3 ms |
+| 250 ms | 18.75 | 273.5 ms | 349.2 ms |
+
+Table construction took 81.7 ms. The teaching planner averaged 160.1 moves
+and 243.75 µs per position including validation. The extra 150 ms saved 0.04
+moves on average. Play uses 100 ms and the benchmark retains both limits.
+
+To investigate the P95 increase, we built one archive per revision, each
+with its own Cargo target directory. We checked the executables differed
+and ran the same warm-up and 100 ms sweep twice in opposite orders, omitting
+only the subsequent 250 ms sweep. Each row represents 200 searches.
+
+| Order | Revision | Mean moves | Median | P95 |
+| --- | --- | ---: | ---: | ---: |
+| First | daeb868 | 18.84 | 115.5 ms | 154.1 ms |
+| Second | cb68b03 | 18.88 | 117.2 ms | 200.8 ms |
+| Third | cb68b03 | 19.05 | 134.9 ms | 317.5 ms |
+| Fourth | daeb868 | 18.82 | 116.1 ms | 175.3 ms |
+
+Both revisions missed the 150 ms P95 objective during concurrent builds.
+The revised engine was slower in both comparisons. System load varied
+substantially. Even solver table construction varied from 91.3 to 290.0 ms.
+These runs cannot isolate the cost of the new checks. Search timing includes
+waiting for workers to finish. Final replay happens outside that timer.
+Beads `RubicCube-7vl.9.3` and `RubicCube-7vl.9.5` track quiet comparisons,
+worker timing and confirmation on reference hardware.
+
 ## Scripted release
 
 The native script window was 1280 × 820 logical pixels, unfocused with
@@ -105,7 +140,9 @@ We therefore count Stop events and observed post-Stop returns separately.
 A preliminary run at 400 ms spacing had 464 active intervals and P95 of
 59.663 ms. At 700 ms spacing a second run had 528 active intervals and P95
 of 41.331 ms with 28 worker samples for 30 handles. The table shows a fresh
-700 ms run with separate counts.
+700 ms run with separate counts. The original trace used a single timestamp
+and recorded all 30 pairs. The reproduction helper now uses one timestamp
+per request so a late worker cannot take another request's sample.
 
 | Trace | Samples | Median | P95 | P99 |
 | --- | ---: | ---: | ---: | ---: |
