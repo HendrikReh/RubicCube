@@ -79,6 +79,11 @@ impl Attempt {
         }
     }
 
+    /// Stepping back after completion preserves the finished interval.
+    pub(crate) fn reopen(&mut self) {
+        self.clock = Clock::Paused;
+    }
+
     pub fn resume(&mut self, at: Duration) {
         if self.clock == Clock::Paused {
             self.clock = Clock::Running { since: at };

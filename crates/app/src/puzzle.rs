@@ -3,24 +3,14 @@
 
 use bevy::prelude::*;
 use cube::{Axis, Cube, Layers, Rot, Turn};
-use std::collections::VecDeque;
+pub use gameplay::By;
+use gameplay::{History, TurnId};
 use std::f32::consts::FRAC_PI_2;
-
-/// Who asked for a turn. Decides how fast it is and what it counts as.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum By {
-    Player,
-    /// An inverse requested by Undo, or a turn already scheduled for reversal.
-    Undo,
-    /// Mixing up the cube before a solve.
-    Setup,
-    /// The computer solving, a demonstration, or the coach showing a step.
-    Computer,
-}
 
 /// A turn has started to move.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct TurnBegan {
+    pub drag_start: Option<std::time::Duration>,
     pub turn: Turn,
     pub by: By,
 }
@@ -36,8 +26,8 @@ pub struct TurnFinished {
 enum Motion {
     /// Follows the pointer.
     Held,
-    /// Eases from one angle to another. `turn` is what it amounts to, if anything.
-    Settling { from: f32, to: f32, time: f32, duration: f32, turn: Option<Turn> },
+    /// A cancelled drag settles visually without a logical move.
+    Settling { from: f32, to: f32, time: f32, duration: f32, id: Option<TurnId> },
 }
 
 /// Layers on the move.
@@ -48,7 +38,6 @@ pub struct Active {
     /// Radians about +axis.
     pub angle: f32,
     motion: Motion,
-    by: By,
 }
 
 impl Active {
@@ -73,7 +62,7 @@ pub fn axis_vector(axis: Axis) -> Vec3 {
 pub struct Puzzle {
     /// State after every finished turn.
     pub cube: Cube,
-    queue: VecDeque<(Turn, By)>,
+    history: History,
     active: Option<Active>,
 }
 
@@ -84,62 +73,46 @@ impl Puzzle {
 
     /// Nothing is moving and nothing is waiting to move.
     pub fn is_idle(&self) -> bool {
-        self.active.is_none() && self.queue.is_empty()
+        self.active.is_none() && self.history.waiting() == 0
     }
 
     pub fn push(&mut self, turn: Turn, by: By) {
-        self.queue.push_back((turn, by));
-    }
-
-    fn queued_player_turn(&self) -> Option<usize> {
-        self.queue.iter().rposition(|(_, by)| *by == By::Player)
-    }
-
-    fn moving_player_turn(&self) -> Option<Turn> {
-        match self.active? {
-            Active { by: By::Player, motion: Motion::Settling { turn, .. }, .. } => turn,
-            _ => None,
-        }
+        self.history.push(turn, by);
     }
 
     pub fn is_held(&self) -> bool {
         self.active.is_some_and(|active| matches!(active.motion, Motion::Held))
     }
 
-    pub fn has_pending_player_turn(&self) -> bool {
-        self.queued_player_turn().is_some() || self.moving_player_turn().is_some()
+    pub fn can_undo(&self) -> bool {
+        !self.is_held() && self.history.can_undo()
     }
 
-    /// Prefer the last key still waiting, then the turn already moving.
-    pub fn undo_pending(&mut self) -> bool {
-        if let Some(index) = self.queued_player_turn() {
-            self.queue.remove(index);
-            return true;
+    pub fn undo(&mut self) -> bool {
+        !self.is_held() && self.history.undo()
+    }
+
+    pub fn forget_history(&mut self) {
+        self.history.forget_history();
+    }
+
+    /// The previous turn may still settle while its replacement is preparing.
+    pub fn new_session(&mut self) {
+        if self.is_held() {
+            self.active = None;
         }
-        if let Some(turn) = self.moving_player_turn() {
-            // Reserve both halves now so another Undo cannot pick either one.
-            self.active.as_mut().expect("turn in motion").by = By::Undo;
-            self.queue.push_front((turn.inverse(), By::Undo));
-            return true;
-        }
-        false
+        self.history.new_session();
     }
 
     /// Drops everything in motion and replaces the cube.
     pub fn reset(&mut self, cube: Cube) {
-        self.queue.clear();
+        self.history.reset();
         self.active = None;
         self.cube = cube;
     }
 
-    /// Forgets the turns that have not started yet.
-    pub fn clear_queue(&mut self) {
-        self.queue.clear();
-    }
-
-    /// Stop leaves the board in play. Finish reversals already taken out of history.
     pub fn stop_queue(&mut self) {
-        self.queue.retain(|(_, by)| *by == By::Undo);
+        self.history.stop_queue();
     }
 
     /// Takes hold of some layers. Fails while something else is moving.
@@ -148,8 +121,7 @@ impl Puzzle {
             return false;
         }
         let Ok(layers) = Layers::try_from(layers) else { return false };
-        self.active =
-            Some(Active { axis, layers, angle: 0.0, motion: Motion::Held, by: By::Player });
+        self.active = Some(Active { axis, layers, angle: 0.0, motion: Motion::Held });
         true
     }
 
@@ -177,7 +149,7 @@ impl Puzzle {
             to,
             time: 0.0,
             duration: 0.05 + 0.09 * distance,
-            turn,
+            id: turn.map(|turn| self.history.begin_drag(turn).expect("held layers own the motion")),
         };
         turn
     }
@@ -187,6 +159,7 @@ impl Puzzle {
     pub fn rename(&mut self, by: &Rot) {
         debug_assert!(self.is_idle());
         self.cube = self.cube.reoriented(by);
+        self.history.rename(by);
     }
 }
 
@@ -234,7 +207,8 @@ pub fn advance(
     // More than one short turn can fit into a frame.
     loop {
         if puzzle.active.is_none() {
-            let Some((turn, by)) = puzzle.queue.pop_front() else { return };
+            let Some(started) = puzzle.history.begin_next() else { return };
+            let (turn, by) = (started.turn, started.by);
             puzzle.active = Some(Active {
                 axis: turn.axis(),
                 layers: turn.layers(),
@@ -243,15 +217,14 @@ pub fn advance(
                     from: 0.0,
                     to: turn.quarters() as f32 * FRAC_PI_2,
                     time: 0.0,
-                    duration: duration(turn, by, puzzle.queue.len(), &pace),
-                    turn: Some(turn),
+                    duration: duration(turn, by, puzzle.history.waiting(), &pace),
+                    id: Some(started.id),
                 },
-                by,
             });
-            began.write(TurnBegan { turn, by });
+            began.write(TurnBegan { turn, by, drag_start: None });
         }
         let active = puzzle.active.as_mut().expect("set above");
-        let Motion::Settling { from, to, time, duration, turn } = &mut active.motion else {
+        let Motion::Settling { from, to, time, duration, id } = &mut active.motion else {
             return;
         };
         *time += left;
@@ -262,11 +235,13 @@ pub fn advance(
             return;
         }
         left = *time - *duration;
-        let (turn, by) = (*turn, active.by);
+        let id = *id;
         puzzle.active = None;
-        if let Some(turn) = turn {
-            puzzle.cube.apply(turn);
-            finished.write(TurnFinished { turn, by });
+        if let Some(settled) = id.and_then(|id| puzzle.history.settle(id)) {
+            puzzle.cube.apply(settled.turn);
+            if !settled.detached {
+                finished.write(TurnFinished { turn: settled.turn, by: settled.by });
+            }
         }
     }
 }

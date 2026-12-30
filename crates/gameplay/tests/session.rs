@@ -84,3 +84,60 @@ fn a_new_attempt_is_the_only_way_to_restore_eligibility() {
     assert!(game.compute(Method::Shortest, ZERO).is_err());
     assert!(game.finish(&Cube::solved(), ZERO).is_err());
 }
+
+#[test]
+fn setup_interruptions_survive_until_replacement() {
+    let (mut game, cube) = mixed();
+    game.deny(Reason::Interruption);
+    game.mixed(&cube, ZERO, false).unwrap();
+    assert!(game.denied(Reason::Interruption));
+    game.prepare(Setup::Random);
+    assert!(!game.denied(Reason::Interruption));
+}
+
+#[test]
+fn replay_after_completion_resumes_without_earning_another_score() {
+    let (mut game, cube) = mixed();
+    game.mixed(&cube, ZERO, false).unwrap();
+    game.compute(Method::Shortest, ZERO).unwrap();
+    game.loaded(game.position()).unwrap();
+    let first = game.finish(&Cube::solved(), Duration::from_secs(2)).unwrap();
+    assert!(first.board.is_some());
+    game.step(Duration::from_secs(4)).unwrap();
+    game.resume(Duration::from_secs(6)).unwrap();
+    assert!(game.running());
+    let again = game.finish(&Cube::solved(), Duration::from_secs(7)).unwrap();
+    assert_eq!(again.elapsed, Duration::from_secs(3));
+    assert!(again.board.is_none());
+}
+
+#[test]
+fn compute_at_inspection_expiry_agrees_with_a_tick_first() {
+    for ms in [14999, 15000, 15001] {
+        let (mut game, cube) = mixed();
+        game.mixed(&cube, ZERO, true).unwrap();
+        let now = Duration::from_millis(ms);
+        let mut with_tick = game.clone();
+        with_tick.tick(now, None);
+        for session in [&mut game, &mut with_tick] {
+            session.compute(Method::Shortest, now).unwrap();
+            assert_eq!(session.denied(Reason::Takeover), ms >= 15000);
+        }
+    }
+}
+
+#[test]
+fn scored_board_requires_layer_start_before_player_settlement() {
+    for inspection in [false, true] {
+        let (mut game, cube) = mixed();
+        game.mixed(&cube, ZERO, inspection).unwrap();
+        game.player_turn("x".parse().unwrap()).unwrap();
+        let before = game.clone();
+        assert!(game.player_turn("R".parse().unwrap()).is_err());
+        assert_eq!(before, game);
+        game.tick(ZERO, Some(ZERO));
+        game.player_turn("R".parse().unwrap()).unwrap();
+        game.compute(Method::Shortest, ZERO).unwrap();
+        assert!(game.denied(Reason::Takeover));
+    }
+}

@@ -5,7 +5,7 @@
 
 use crate::actions::Screen;
 use crate::coach::Coach;
-use crate::game::{Game, Phase};
+use crate::game::Game;
 use crate::playback::Playback;
 use crate::puzzle::{By, Puzzle, TurnBegan, axis_vector};
 use crate::scene::{CubeRoot, MainCamera};
@@ -108,6 +108,7 @@ pub enum Hand {
         cell: Vec3i,
     },
     Turning {
+        since: std::time::Duration,
         start: Vec2,
         /// Direction on screen in which the layer moves.
         along: Vec2,
@@ -141,6 +142,7 @@ pub fn pointer(
     ui: Query<(), With<Node>>,
     game: Res<Game>,
     time: Res<Time>,
+    real: Res<Time<Real>>,
     mut hand: ResMut<Hand>,
     mut puzzle: ResMut<Puzzle>,
     mut view: ResMut<View>,
@@ -172,9 +174,9 @@ pub fn pointer(
     if !buttons.pressed(MouseButton::Left) {
         match *hand {
             Hand::Free => return,
-            Hand::Turning { speed, .. } => {
+            Hand::Turning { speed, since, .. } => {
                 if let Some(turn) = puzzle.release(speed) {
-                    began.write(TurnBegan { turn, by: By::Player });
+                    began.write(TurnBegan { turn, by: By::Player, drag_start: Some(since) });
                 }
             }
             Hand::LookingAround { .. } => {
@@ -227,8 +229,9 @@ pub fn pointer(
             let index = about.abs().max_position();
             let sign = about[index].signum();
             let axis = Axis::ALL[index];
-            if puzzle.grab(axis, 1 << (cell[index] + 1)) {
+            if game.accepts_turns() && puzzle.grab(axis, 1 << (cell[index] + 1)) {
                 *hand = Hand::Turning {
+                    since: real.elapsed(),
                     start: *start,
                     along: per_unit.normalize_or_zero(),
                     radians_per_pixel: sign * FRAC_PI_2 / 2.3 / per_unit.length().max(1.0),
@@ -237,7 +240,7 @@ pub fn pointer(
                 };
             }
         }
-        Hand::Turning { start, along, radians_per_pixel, speed, angle } => {
+        Hand::Turning { start, along, radians_per_pixel, speed, angle, .. } => {
             let now = (cursor - *start).dot(*along) * *radians_per_pixel;
             let dt = time.delta_secs().max(0.001);
             *speed = speed.lerp((now - *angle) / dt, (dt * 25.0).min(1.0));
@@ -325,8 +328,7 @@ pub fn settle(
 
     // A pending solution uses the names of the faces at the start of the search.
     // Once loaded, playback.rename can keep it in sync with the view again.
-    let may_rename = game.phase != Phase::Computing
-        && view.home.is_none()
+    let may_rename = view.home.is_none()
         && !coach.is_active()
         && puzzle.is_idle()
         && !matches!(*hand, Hand::OnSticker { .. } | Hand::Turning { .. });
@@ -339,11 +341,10 @@ pub fn settle(
     } else {
         0
     };
-    if may_rename && quarters != 0 {
+    if may_rename && quarters != 0 && game.session.uncounted_turn().is_ok() {
         let by = Rot::quarter_turns(Axis::Y, quarters);
         puzzle.rename(&by);
         playback.rename(&by);
-        game.rename(&by);
         let angle = quarters as f32 * FRAC_PI_2;
         view.yaw -= angle;
         view.target.x -= angle;

@@ -218,7 +218,15 @@ pub fn now() -> u64 {
 
 /// `83.456` as `1:23.45`. Cut off, not rounded, as in competitions.
 pub fn format_time(seconds: f32) -> String {
-    let hundredths = (seconds as f64 * 100.0 + 1e-3) as u64;
+    format_hundredths((seconds as f64 * 100.0 + 1e-3) as u128)
+}
+
+/// Live results are still exact. Truncate only once, just as on the HUD.
+pub fn format_elapsed(elapsed: std::time::Duration) -> String {
+    format_hundredths(elapsed.as_millis() / 10)
+}
+
+fn format_hundredths(hundredths: u128) -> String {
     let (minutes, rest) = (hundredths / 6000, hundredths % 6000);
     if minutes > 0 {
         format!("{minutes}:{:02}.{:02}", rest / 100, rest % 100)
@@ -251,6 +259,12 @@ mod tests {
 
     pub(super) fn entry(seconds: f32) -> Entry {
         Entry { seconds, moves: 50, solver: Solver::Human, at: 0 }
+    }
+
+    #[test]
+    fn live_hundredths_never_round_up() {
+        assert_eq!(format_elapsed(std::time::Duration::from_micros(1_239_999)), "1.23");
+        assert_eq!(format_elapsed(std::time::Duration::from_millis(83_450)), "1:23.45");
     }
 
     #[test]

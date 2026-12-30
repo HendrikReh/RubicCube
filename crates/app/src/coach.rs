@@ -280,7 +280,7 @@ pub fn plan_step(
     view: Res<View>,
     mut sounds: MessageWriter<Sound>,
 ) {
-    if !coach.needs_step || !puzzle.is_idle() || game.phase == Phase::Mixing {
+    if !coach.needs_step || !puzzle.is_idle() || matches!(game.phase(), Phase::Mixing { .. }) {
         return;
     }
     let Some(mode) = coach.mode else { return };
@@ -398,6 +398,11 @@ pub fn lock(
         // A step of a paused playback is still under way.
         playback.is_loaded() && !puzzle.is_idle()
     };
+    if matches!(game.phase(), Phase::Tutorial(_))
+        && (!coach.is_guiding() || coach.finished.is_some())
+    {
+        game.abandon();
+    }
     if game.locked != locked {
         game.locked = locked;
     }

@@ -6,186 +6,107 @@ mod tests;
 use crate::coach::Coach;
 use crate::playback::Playback;
 use crate::puzzle::{By, Puzzle, TurnBegan, TurnFinished};
-use crate::save::{Entry, Save, Solver as SolvedBy, now};
+use crate::save::{Entry, Save, Solver as SolvedBy};
 use crate::sound::Sound;
-use crate::view::Hand;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::time::Real;
 use cube::method;
 #[cfg(test)]
 use cube::method::Stage;
-use cube::{Cancellation, Cube, Limits, Rot, SolveError, Solver, Turn, inverse_sequence};
+use cube::{Cancellation, Cube, Limits, SolveError, Solver, Turn, inverse_sequence};
 use std::sync::LazyLock;
 use std::time::Duration;
 
 /// Building the tables takes a moment, so it happens once, in the background.
 static SOLVER: LazyLock<Solver> = LazyLock::new(Solver::new);
 
-pub const INSPECTION_SECONDS: f32 = 15.0;
+use gameplay::{Completion, PositionId, Reason};
+pub use gameplay::{Method, Phase, Setup};
 
 /// Target zero spends the soft budget looking for improvements on an unsolved cube.
 pub const SHORT_SOLUTION_LIMITS: Limits = Limits { target: 0, time: Duration::from_millis(100) };
 
-use gameplay::PositionId;
-pub use gameplay::Setup;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Method {
-    Shortest,
-    LayerByLayer,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Outcome {
     pub solver: SolvedBy,
-    pub seconds: f32,
+    pub elapsed: Duration,
     pub moves: u32,
-    /// Place on the high score list, from 1.
     pub place: Option<usize>,
-    /// Help was used, so the result does not count.
     pub assisted: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum Phase {
-    /// Nothing is being timed.
-    #[default]
-    Idle,
-    /// Waiting for a starting position to be worked out.
-    Preparing,
-    /// The setup turns are being made.
-    Mixing,
-    /// Looking at the position before the clock starts by itself.
-    Inspecting {
-        left: f32,
-    },
-    /// The clock starts with the first turn.
-    Ready,
-    /// The user is solving against the clock.
-    Solving,
-    /// The computer is looking for a solution.
-    Computing,
-    /// The computer is making the turns.
-    Computer,
-    Done(Outcome),
-}
-
-/// Runs on real time, so slow frames do not make anyone faster.
-#[derive(Clone, Copy, Debug, Default)]
-struct Clock {
-    started: Option<Duration>,
-    reading: f32,
-}
-
-#[derive(Resource)]
-pub struct Game {
-    position: PositionId,
-    pub setup: Setup,
-    pub phase: Phase,
-    /// The setup turns, as shown to the user.
-    pub scramble: Vec<Turn>,
-    pub moves: u32,
-    pub assisted: bool,
-    /// How long the solver thought about the current solution.
-    pub thinking: Option<Duration>,
-    /// The computer is making turns, so the user cannot.
-    pub locked: bool,
-    method: Method,
-    history: Vec<Turn>,
-    clock: Clock,
-    last_beep: i32,
-}
-
-impl Default for Game {
-    fn default() -> Self {
-        Game {
-            position: PositionId::default(),
-            setup: Setup::Free,
-            phase: Phase::Idle,
-            scramble: Vec::new(),
-            moves: 0,
-            assisted: false,
-            thinking: None,
-            locked: false,
-            method: Method::Shortest,
-            history: Vec::new(),
-            clock: Clock::default(),
-            last_beep: 0,
-        }
+fn solver(method: Option<Method>) -> SolvedBy {
+    match method {
+        None => SolvedBy::Human,
+        Some(Method::Shortest) => SolvedBy::Shortest,
+        Some(Method::LayerByLayer) => SolvedBy::LayerByLayer,
     }
+}
+
+/// Presentation details and Bevy input guards around the domain session.
+#[derive(Resource, Default)]
+pub struct Game {
+    pub session: gameplay::Session,
+    pub thinking: Option<Duration>,
+    pub locked: bool,
+    pub now: Duration,
+    place: Option<usize>,
+    last_beep: u64,
 }
 
 impl Game {
+    pub fn phase(&self) -> Phase {
+        self.session.phase()
+    }
+
+    pub fn outcome(&self, result: Completion) -> Outcome {
+        Outcome {
+            solver: solver(result.method),
+            elapsed: result.elapsed,
+            moves: result.moves,
+            place: self.place,
+            assisted: result.board.is_none(),
+        }
+    }
+
     pub fn accepts_turns(&self) -> bool {
-        !self.locked
-            && matches!(
-                self.phase,
-                Phase::Idle
-                    | Phase::Inspecting { .. }
-                    | Phase::Ready
-                    | Phase::Solving
-                    | Phase::Done(_)
-            )
+        !self.locked && self.session.accepts_turns()
     }
 
-    /// Seconds on the clock.
-    pub fn reading(&self) -> f32 {
-        self.clock.reading
+    pub fn reading(&self) -> Duration {
+        self.session.elapsed(self.now)
     }
-
     pub fn clock_runs(&self) -> bool {
-        self.clock.started.is_some()
+        self.session.running()
     }
 
     pub fn can_undo(&self, puzzle: &Puzzle) -> bool {
-        self.accepts_turns()
-            && !puzzle.is_held()
-            && (puzzle.has_pending_player_turn() || !self.history.is_empty())
+        self.accepts_turns() && puzzle.can_undo()
     }
 
-    pub fn method(&self) -> Method {
-        self.method
+    fn clear_presentation(&mut self) {
+        self.thinking = None;
+        self.place = None;
+        self.last_beep = 0;
+        self.locked = false;
     }
 
-    pub fn rename(&mut self, by: &Rot) {
-        for turn in &mut self.history {
-            *turn = turn.rotated(by);
-        }
-    }
-
-    /// Back to a cube nobody has touched, held in the given way.
-    pub fn reset(&mut self, puzzle: &mut Puzzle, playback: &mut Playback, cube: Cube) {
+    pub fn reset_view(&mut self, puzzle: &mut Puzzle, playback: &mut Playback, cube: Cube) {
         puzzle.reset(cube);
         playback.clear();
-        self.position.replace();
-        *self = Game { position: self.position, ..default() };
+        self.clear_presentation();
     }
 
     pub fn undo(&mut self, puzzle: &mut Puzzle) {
-        if !self.can_undo(puzzle) {
-            return;
+        if self.accepts_turns() && puzzle.undo() {
+            self.session.deny(Reason::Undo);
         }
-        if !puzzle.undo_pending() {
-            let Some(turn) = self.history.pop() else { return };
-            puzzle.push(turn.inverse(), By::Undo);
-        }
-        self.assisted = true;
     }
 
-    /// Gives up on what is being solved. The cube stays as it is.
     pub fn abandon(&mut self) {
-        self.position.replace();
-        *self = Game { position: self.position, ..default() };
-    }
-
-    fn start_clock(&mut self, at: Duration) {
-        self.clock = Clock { started: Some(at), reading: 0.0 };
-    }
-
-    fn stop_clock(&mut self) -> f32 {
-        self.clock.started = None;
-        self.clock.reading
+        self.session.stop();
+        self.clear_presentation();
     }
 }
 
@@ -247,8 +168,9 @@ pub fn warm_up_solver() {
 /// Works out a starting position; [`collect_jobs`] then has it set up.
 pub fn begin(setup: Setup, game: &mut Game, jobs: &mut Jobs) {
     jobs.solution = None;
-    game.position.replace();
-    jobs.position = Some(spawn_job(game.position, move |cancel| {
+    game.session.prepare(setup);
+    game.clear_presentation();
+    jobs.position = Some(spawn_job(game.session.position(), move |cancel| {
         let mut rng = fastrand::Rng::new();
         Ok(match setup {
             Setup::Free => (Cube::solved(), Vec::new()),
@@ -267,22 +189,6 @@ pub fn begin(setup: Setup, game: &mut Game, jobs: &mut Jobs) {
             }
         })
     }));
-    *game = Game { position: game.position, setup, phase: Phase::Preparing, ..default() };
-}
-
-/// Lets the computer solve whatever is on the cube.
-pub fn solve(method: Method, game: &mut Game, puzzle: &Puzzle, time: &Time<Real>) {
-    if puzzle.cube.is_solved() && puzzle.is_idle() {
-        return;
-    }
-    // Only an untouched starting position counts as the computer's own solve.
-    let untouched = matches!(game.phase, Phase::Ready | Phase::Inspecting { .. });
-    game.assisted |= !untouched || game.setup.board().is_none();
-    game.method = method;
-    game.moves = 0;
-    game.thinking = None;
-    game.phase = Phase::Computing;
-    game.start_clock(time.elapsed());
 }
 
 /// Starts the search once the last turn has come to rest, and picks up results.
@@ -293,14 +199,14 @@ pub fn collect_jobs(
     mut playback: ResMut<Playback>,
 ) {
     // A reset, lesson or demo can replace setup before its worker returns.
-    if game.phase != Phase::Preparing {
+    if game.phase() != Phase::Preparing {
         jobs.position = None;
     } else if let Some(task) = &mut jobs.position
         && let Some(result) = block_on(poll_once(&mut task.task))
     {
-        let current = task.position == game.position;
+        let requested = task.position;
         jobs.position = None;
-        if !current {
+        if requested != game.session.position() {
             return;
         }
         playback.clear();
@@ -312,18 +218,22 @@ pub fn collect_jobs(
                 return;
             }
         };
+        if game.session.prepared(requested, &start, turns).is_err() {
+            game.abandon();
+            return;
+        }
         puzzle.reset(start);
-        for &turn in &turns {
+        for &turn in game.session.scramble() {
             puzzle.push(turn, By::Setup);
         }
-        game.scramble = turns;
-        game.phase = Phase::Mixing;
     }
 
-    if game.phase == Phase::Computing && jobs.solution.is_none() && puzzle.is_idle() {
+    if let Phase::Computing(method) = game.phase()
+        && jobs.solution.is_none()
+        && puzzle.is_idle()
+    {
         let cube = puzzle.cube.clone();
-        let method = game.method;
-        jobs.solution = Some(spawn_job(game.position, move |cancel| {
+        jobs.solution = Some(spawn_job(game.session.position(), move |cancel| {
             Ok(match method {
                 Method::Shortest => {
                     let solution = SOLVER.solve(&cube, SHORT_SOLUTION_LIMITS, cancel)?;
@@ -337,14 +247,14 @@ pub fn collect_jobs(
             })
         }));
     }
-    if game.phase != Phase::Computing {
+    if !matches!(game.phase(), Phase::Computing(_)) {
         jobs.solution = None;
     } else if let Some(task) = &mut jobs.solution
         && let Some(result) = block_on(poll_once(&mut task.task))
     {
-        let current = task.position == game.position;
+        let requested = task.position;
         jobs.solution = None;
-        if !current {
+        if requested != game.session.position() {
             return;
         }
         let found = match result {
@@ -373,15 +283,17 @@ pub fn collect_jobs(
             return;
         }
         game.thinking = Some(thinking);
-        game.phase = Phase::Computer;
+        if game.session.loaded(requested).is_err() {
+            playback.clear();
+            game.abandon();
+        }
     }
 }
 
-/// Moves from phase to phase as turns come in.
+/// Deliver motion acknowledgements in order, even when several settle together.
 pub fn follow(
     time: Res<Time<Real>>,
-    hand: Res<Hand>,
-    puzzle: Res<Puzzle>,
+    mut puzzle: ResMut<Puzzle>,
     mut playback: ResMut<Playback>,
     mut finished: MessageReader<TurnFinished>,
     mut began: MessageReader<TurnBegan>,
@@ -390,112 +302,84 @@ pub fn follow(
     mut coach: ResMut<Coach>,
     mut sounds: MessageWriter<Sound>,
 ) {
-    // The clock starts when a layer starts to move, not when it arrives.
-    let first_turn = began.read().any(|t| t.by == By::Player && !t.turn.is_whole_cube())
-        || matches!(*hand, Hand::Turning { .. });
-    let mut out_of_time = false;
-    if let Phase::Inspecting { left } = &mut game.phase {
-        *left -= time.delta_secs();
-        out_of_time = *left <= 0.0;
-        let whole = left.ceil() as i32;
-        if whole <= 3 && whole > 0 && whole != game.last_beep {
+    let now = time.elapsed();
+    let first = began
+        .read()
+        .filter(|t| t.by == By::Player && !t.turn.is_whole_cube())
+        .map(|t| t.drag_start.unwrap_or(now))
+        .min();
+    if first.is_some() || matches!(game.phase(), Phase::Inspecting { .. }) {
+        game.session.tick(now, first);
+    }
+    if game.clock_runs() || matches!(game.phase(), Phase::Inspecting { .. }) {
+        game.now = now;
+    }
+    if let Phase::Inspecting { deadline } = game.phase() {
+        let whole = deadline.saturating_sub(now).as_secs_f64().ceil() as u64;
+        if (1..=3).contains(&whole) && whole != game.last_beep {
             game.last_beep = whole;
             sounds.write(Sound::Tick);
         }
     }
-    if matches!(game.phase, Phase::Ready | Phase::Inspecting { .. })
-        && !coach.is_guiding()
-        && (first_turn || out_of_time)
-    {
-        game.phase = Phase::Solving;
-        game.start_clock(time.elapsed());
-    }
 
     for TurnFinished { turn, by } in finished.read() {
-        // A layer from the previous board may settle while its replacement loads.
-        if game.phase == Phase::Preparing {
-            continue;
-        }
-        game.position.advance();
-        match by {
-            By::Player | By::Undo => {
-                let moves = cube::move_count([turn]) as u32;
-                if moves != 0 {
-                    // A turn and Solve can arrive together, before the clock starts.
-                    if game.phase == Phase::Computing {
-                        game.assisted = true;
-                    }
-                    game.moves += moves;
-                }
-                if *by == By::Player {
-                    game.history.push(*turn);
-                }
-                if matches!(game.phase, Phase::Done(_)) {
-                    game.phase = Phase::Idle;
-                    game.setup = Setup::Free;
-                }
+        let result = match by {
+            By::Setup => game.session.setup_turn(*turn),
+            By::Player | By::Undo => game.session.player_turn(*turn),
+            By::Computer if playback.is_loaded() => {
+                game.session.playback_turn(playback.turns_done() as u32)
             }
-            // Taken from the player, which can also step back.
-            By::Computer if game.phase == Phase::Computer => {
-                game.moves = playback.turns_done() as u32
-            }
-            By::Computer | By::Setup => {}
+            // Coach actions are untimed and never belong to the player's history.
+            By::Computer => game.session.uncounted_turn(),
+        };
+        if result.is_err() && matches!(game.phase(), Phase::Mixing { .. }) {
+            puzzle.new_session();
+            game.abandon();
         }
     }
 
-    if game.phase == Phase::Computer && !playback.playing && !playback.is_finished() {
-        // Paused to read or to step through, so the clock waits as well.
-        if let Some(started) = &mut game.clock.started {
-            *started += time.delta();
-        }
+    if !puzzle.is_idle() {
+        return;
     }
-    if let Some(started) = game.clock.started {
-        game.clock.reading = time.elapsed().saturating_sub(started).as_secs_f32();
-    }
-
-    match game.phase {
-        Phase::Mixing if puzzle.is_idle() => {
-            game.phase = match game.setup {
-                Setup::Free => Phase::Idle,
-                Setup::Practice { stage, only } => {
-                    coach.start_solve(only.then_some(stage));
-                    Phase::Idle
-                }
-                _ if save.settings.inspection => Phase::Inspecting { left: INSPECTION_SECONDS },
-                _ => Phase::Ready,
-            };
-        }
-        Phase::Solving if puzzle.is_idle() && puzzle.cube.is_solved() => {
-            finish(SolvedBy::Human, &mut game, &mut save, &mut sounds);
-        }
-        Phase::Computer if playback.is_finished() && puzzle.is_idle() => {
-            if !puzzle.cube.is_solved() {
-                warn!("Playback ended before the cube was solved");
-                playback.clear();
+    match game.phase() {
+        Phase::Mixing { .. } => {
+            if game.session.mixed(&puzzle.cube, now, save.settings.inspection).is_err() {
                 game.abandon();
                 return;
             }
-            let solver = match game.method {
-                Method::Shortest => SolvedBy::Shortest,
-                Method::LayerByLayer => SolvedBy::LayerByLayer,
-            };
-            finish(solver, &mut game, &mut save, &mut sounds);
+            game.now = now;
+            if let Setup::Practice { stage, only } = game.session.setup() {
+                coach.start_solve(only.then_some(stage));
+            }
+            return;
         }
-        _ => {}
+        Phase::Solving if puzzle.cube.is_solved() => {}
+        Phase::Playing(_) | Phase::Paused(_) if playback.is_finished() => {}
+        Phase::Demo { .. } if playback.is_finished() => {
+            game.abandon();
+            return;
+        }
+        _ => return,
     }
-}
-
-fn finish(solver: SolvedBy, game: &mut Game, save: &mut Save, sounds: &mut MessageWriter<Sound>) {
-    let seconds = game.stop_clock();
-    let (moves, assisted) = (game.moves, game.assisted);
-    let place = match game.setup.board() {
-        Some(board) if !assisted => {
-            save.record(board.key(), Entry { seconds, moves, solver, at: now() })
-        }
-        _ => None,
+    let Ok(result) = game.session.finish(&puzzle.cube, now) else {
+        warn!("Playback ended before the cube was solved");
+        playback.clear();
+        game.abandon();
+        return;
     };
-    let record = place == Some(1) && solver == SolvedBy::Human;
+    let solver = solver(result.method);
+    game.place = result.board.and_then(|board| {
+        save.record(
+            board.key(),
+            Entry {
+                seconds: result.elapsed.as_secs_f32(),
+                moves: result.moves,
+                solver,
+                at: crate::save::now(),
+            },
+        )
+    });
+    let record = game.place == Some(1) && solver == SolvedBy::Human;
     sounds.write(if record { Sound::Record } else { Sound::Solved });
-    game.history.clear();
-    game.phase = Phase::Done(Outcome { solver, seconds, moves, place, assisted });
+    puzzle.forget_history();
 }

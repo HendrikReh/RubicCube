@@ -11,6 +11,7 @@ use crate::theme;
 use crate::view::View;
 use bevy::prelude::*;
 use cube::{Turn, format_sequence};
+use std::time::Duration;
 
 #[derive(Component)]
 pub struct Title;
@@ -318,8 +319,8 @@ fn spawn_mark(parent: &mut ChildSpawnerCommands, heights: &[f32]) {
 }
 
 /// Six digits: minutes, seconds, hundredths.
-fn digits_of(seconds: f32) -> [usize; 6] {
-    let hundredths = ((seconds as f64 * 100.0 + 1e-3) as usize).min(599_999);
+fn digits_of(elapsed: Duration) -> [usize; 6] {
+    let hundredths = (elapsed.as_millis() / 10).min(599_999) as usize;
     let (minutes, rest) = (hundredths / 6000, hundredths % 6000);
     let (whole, part) = (rest / 100, rest % 100);
     [minutes / 10, minutes % 10, whole / 10, whole % 10, part / 10, part % 10]
@@ -338,15 +339,20 @@ pub fn update_timer(
     if !(game.is_changed() || coach.is_changed()) {
         return;
     }
-    let visible = !coach.is_guiding() && game.setup.board().is_some()
-        || matches!(game.phase, Phase::Computing | Phase::Computer | Phase::Done(_));
+    let visible = !coach.is_guiding() && game.session.setup().board().is_some()
+        || matches!(
+            game.phase(),
+            Phase::Computing(_) | Phase::Playing(_) | Phase::Paused(_) | Phase::Done(_)
+        );
     let display = if visible { Display::Flex } else { Display::None };
     if timer.display != display {
         timer.display = display;
     }
 
-    let seconds = match game.phase {
-        Phase::Inspecting { left } => left.ceil(),
+    let seconds = match game.phase() {
+        Phase::Inspecting { deadline } => {
+            Duration::from_secs(deadline.saturating_sub(game.now).as_secs_f64().ceil() as u64)
+        }
         _ => game.reading(),
     };
     let digits = digits_of(seconds);
@@ -362,30 +368,33 @@ pub fn update_timer(
             leading.display = display;
         }
     }
-    set_text(&mut moves, game.moves.to_string());
+    set_text(&mut moves, game.session.moves().to_string());
     set_text(&mut status, status_text(&game, &coach));
 }
 
 fn status_text(game: &Game, coach: &Coach) -> String {
-    match &game.phase {
-        Phase::Idle => String::new(),
+    match &game.phase() {
+        Phase::Idle | Phase::Tutorial(_) | Phase::Demo { .. } => String::new(),
         Phase::Preparing => "Working out a position".into(),
-        Phase::Mixing => "Mixing up the cube".into(),
+        Phase::Mixing { .. } => "Mixing up the cube".into(),
         Phase::Inspecting { .. } => "Take a good look. Your first turn starts the clock.".into(),
         Phase::Ready if coach.mode() == Some(Mode::Hint) => {
             "Your first turn starts the clock. With a hint, the time does not count.".into()
         }
         Phase::Ready => "Ready. Your first turn starts the clock.".into(),
-        Phase::Solving if game.assisted => "Solving for practice. This time does not count.".into(),
+        Phase::Solving if game.session.assisted() => {
+            "Solving for practice. This time does not count.".into()
+        }
         Phase::Solving => "Solving".into(),
-        Phase::Computing => "The computer is looking for a way".into(),
-        Phase::Computer => match game.method() {
+        Phase::Computing(_) => "The computer is looking for a way".into(),
+        Phase::Playing(method) | Phase::Paused(method) => match method {
             Method::Shortest => "The computer follows a short solution".into(),
             Method::LayerByLayer => "The computer solves it layer by layer".into(),
         },
-        Phase::Done(outcome) => {
+        Phase::Done(result) => {
+            let outcome = game.outcome(*result);
             let who = if outcome.solver == Solver::Human { "Solved" } else { "Computer done" };
-            let rate = outcome.moves as f32 / outcome.seconds.max(0.01);
+            let rate = outcome.moves as f32 / outcome.elapsed.as_secs_f32().max(0.01);
             let place = match (outcome.place, outcome.solver) {
                 (Some(1), Solver::Human) => ". New best time!".to_owned(),
                 (Some(place), Solver::Human) => format!(". Number {place} on your list"),
@@ -406,7 +415,7 @@ pub fn update_labels(
     if !(game.is_changed() || coach.is_changed() || playback.is_changed()) {
         return;
     }
-    let name = match game.setup {
+    let name = match game.session.setup() {
         _ if matches!(coach.mode(), Some(Mode::Lesson { .. })) => "",
         Setup::Free => "",
         Setup::Random => "Random cube",
@@ -417,8 +426,8 @@ pub fn update_labels(
         },
     };
     set_text(&mut title, name.to_owned());
-    let scramble = match game.setup {
-        Setup::Random | Setup::Pattern(_) => format_sequence(&game.scramble),
+    let scramble = match game.session.setup() {
+        Setup::Random | Setup::Pattern(_) => format_sequence(game.session.scramble()),
         _ => String::new(),
     };
     set_text(&mut subtitle, scramble);
@@ -483,7 +492,7 @@ fn strip_content(coach: &Coach, playback: &Playback, game: &Game) -> StripConten
     StripContent {
         chips: turns.map(|(i, &t)| (t, state(i, done))).collect(),
         controls: true,
-        play_label: match (playback.is_finished(), playback.playing, &game.phase) {
+        play_label: match (playback.is_finished(), playback.playing, &game.phase()) {
             (true, _, Phase::Idle) => "Again",
             // A finished solve can only be looked at again step by step.
             (true, ..) => "",
@@ -572,9 +581,9 @@ mod tests {
 
     #[test]
     fn digits_split_the_time() {
-        assert_eq!(digits_of(0.0), [0, 0, 0, 0, 0, 0]);
-        assert_eq!(digits_of(83.45), [0, 1, 2, 3, 4, 5]);
-        assert_eq!(digits_of(754.0), [1, 2, 3, 4, 0, 0]);
-        assert_eq!(digits_of(1e9), [9, 9, 5, 9, 9, 9]);
+        assert_eq!(digits_of(Duration::ZERO), [0, 0, 0, 0, 0, 0]);
+        assert_eq!(digits_of(Duration::from_millis(83450)), [0, 1, 2, 3, 4, 5]);
+        assert_eq!(digits_of(Duration::from_secs(754)), [1, 2, 3, 4, 0, 0]);
+        assert_eq!(digits_of(Duration::from_secs(1_000_000_000)), [9, 9, 5, 9, 9, 9]);
     }
 }

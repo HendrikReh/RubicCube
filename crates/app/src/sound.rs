@@ -88,7 +88,7 @@ fn play(
             PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume)).with_speed(speed),
         ));
     };
-    for TurnBegan { turn, by } in turns.read() {
+    for TurnBegan { turn, by, .. } in turns.read() {
         if turn.is_whole_cube() {
             start(&sounds.rotate, 0.45, 1.0);
             continue;

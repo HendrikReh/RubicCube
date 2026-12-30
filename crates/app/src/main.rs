@@ -133,7 +133,7 @@ fn save_power(
         || view.is_moving()
         || !matches!(*hand, view::Hand::Free)
         || game.clock_runs()
-        || matches!(game.phase, game::Phase::Inspecting { .. } | game::Phase::Preparing)
+        || matches!(game.phase(), game::Phase::Inspecting { .. } | game::Phase::Preparing)
         || jobs.is_busy()
         || playback.playing
         // Give meshes, fonts and shaders time to load.

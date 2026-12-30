@@ -102,16 +102,19 @@ Bevy does not update then: scripts stall and screenshots are black.
   - `spatial.rs` is the cube as pieces in space, `cubie.rs` the compact form for
     the solver, `turn.rs` turns and notation, `geometry.rs` axes and rotations.
   - `solver.rs` finds short solutions, `method.rs` explains a solve step by step.
-- `crates/app`: the Bevy app. One frame runs in this order (see `main.rs`):
+- `crates/gameplay` owns [session transitions, timing, eligibility and history](docs/gameplay.md).
+  It depends on cube and runs without Bevy. See [testing](docs/testing.md)
+  for seeded command replay and the isolated visual reference suite.
+- `crates/app` is the Bevy app. One frame runs in this order (see `main.rs`):
   input and `actions.rs` → finished background jobs, playback, coach →
-  `puzzle.rs` moves layers and reports `TurnFinished` → `game.rs` (phases, clock,
-  scores) and `coach.rs` take note → view and highlights → UI.
+  `puzzle.rs` moves layers and reports `TurnFinished` → `game.rs` forwards events
+  to gameplay and `coach.rs` checks the current lesson → view and highlights → UI.
   - Every button and shortcut is an `Action`, handled in `actions::perform`.
   - `ui/panel.rs` rebuilds the panel whenever `Shown` changes. Widgets hold no
     state of their own.
   - `ui/about.rs` is the About dialog. Version and copyright are set in the
     workspace `Cargo.toml`; `build.rs` adds the commit and the tool versions.
-  - `save.rs` owns the session. `save/codec.rs` validates and migrates JSON.
+  - `save.rs` owns the save and its writer. `save/codec.rs` validates and migrates JSON.
     `save/storage.rs` locks, recovers and commits files. See [Saving and recovery](docs/persistence.md).
   - `lessons.rs` has the texts of Learn and of the first tutorial chapters.
 - `art`: scripts for Blender and for the sounds, output in `crates/app/assets`.

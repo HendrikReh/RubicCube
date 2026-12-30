@@ -2,8 +2,8 @@ use super::*;
 
 fn assert_free(session: &Session) {
     let game = session.get::<Game>();
-    assert_eq!(game.phase, Phase::Idle);
-    assert_eq!(game.setup, Setup::Free);
+    assert_eq!(game.session.phase(), Phase::Idle);
+    assert_eq!(game.session.setup(), Setup::Free);
     assert!(!game.clock_runs());
     assert!(!session.get::<Coach>().is_active());
     assert!(session.get::<Save>().boards.is_empty());
@@ -17,7 +17,7 @@ fn interrupted_mix_never_qualifies_for_the_board() {
         session.act(pattern("six-spots"));
         session.run_jobs();
         session.frame(elapsed);
-        assert_eq!(session.get::<Game>().phase, Phase::Mixing);
+        assert!(matches!(session.get::<Game>().phase(), Phase::Mixing { .. }));
         session.act(Action::Stop);
         session.settle();
         if elapsed == 16 {
@@ -35,7 +35,7 @@ fn stopped_practice_does_not_start_the_coach() {
     session.act(Action::Setup(Setup::Practice { stage: Stage::WhiteCross, only: true }));
     session.run_jobs();
     session.frame(16);
-    assert_eq!(session.get::<Game>().phase, Phase::Mixing);
+    assert!(matches!(session.get::<Game>().phase(), Phase::Mixing { .. }));
     session.act(Action::Stop);
     session.settle();
     assert_free(&session);
@@ -60,7 +60,7 @@ fn replacing_a_pending_setup_discards_its_result() {
         match replacement {
             Action::Setup(Setup::Pattern(next)) => {
                 assert_eq!(*cube, Cube::from_sequence(&next.turns()));
-                assert_eq!(session.get::<Game>().phase, Phase::Ready);
+                assert_eq!(session.get::<Game>().phase(), Phase::Ready);
             }
             Action::Chapter(_) => {
                 assert!(cube.is_solved());
@@ -93,7 +93,7 @@ fn replacement_does_not_inherit_a_finishing_player_turn() {
     session.act(pattern("six-spots"));
     session.frame(150);
     session.settle();
-    assert_eq!(session.get::<Game>().moves, 0);
+    assert_eq!(session.get::<Game>().session.moves(), 0);
     let before = session.get::<Puzzle>().cube.clone();
     session.act(Action::Undo);
     session.settle();
@@ -109,7 +109,7 @@ fn replacement_search_cannot_adopt_the_stopped_solution() {
     session.run_jobs();
     session.send(Action::Stop);
     session.act(Action::Solve(Method::LayerByLayer));
-    assert_eq!(session.get::<Game>().phase, Phase::Computing);
+    assert!(matches!(session.get::<Game>().phase(), Phase::Computing(_)));
     session.run_jobs();
     session.frame(16);
     assert!(!session.get::<Playback>().groups[0].text.is_empty());

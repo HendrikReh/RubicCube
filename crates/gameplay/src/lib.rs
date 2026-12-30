@@ -120,3 +120,6 @@ pub use attempt::{Attempt, Reason};
 
 mod session;
 pub use session::{Completion, Method, Phase, Rejected, Session};
+
+mod history;
+pub use history::{By, History, Started, TurnId};

@@ -138,12 +138,12 @@ pub fn rebuild(
     footer: Single<Entity, With<Footer>>,
     mut last: Local<Option<Shown>>,
 ) {
-    let activity = match &game.phase {
-        Phase::Idle => Activity::Free,
-        Phase::Preparing | Phase::Mixing | Phase::Computing => Activity::Busy,
+    let activity = match game.phase() {
+        Phase::Idle | Phase::Tutorial(_) | Phase::Demo { .. } => Activity::Free,
+        Phase::Preparing | Phase::Mixing { .. } | Phase::Computing(_) => Activity::Busy,
         Phase::Ready | Phase::Inspecting { .. } | Phase::Solving => Activity::Human,
-        Phase::Computer => Activity::Computer,
-        Phase::Done(outcome) => Activity::Done(outcome.clone()),
+        Phase::Playing(_) | Phase::Paused(_) => Activity::Computer,
+        Phase::Done(outcome) => Activity::Done(game.outcome(outcome)),
     };
     let explanation = playback
         .current()
@@ -156,7 +156,7 @@ pub fn rebuild(
         legacy_chapters: save.legacy_chapters,
         status: save.status,
         unsaved: save.unsaved,
-        setup: game.setup,
+        setup: game.session.setup(),
         activity,
         can_undo: game.can_undo(&puzzle),
         // Changes with every turn, but only matters while it stays put.
@@ -435,7 +435,11 @@ fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Set
             _ => "The computer is done",
         };
         title(p, headline);
-        let result = format!("{} with {} moves", format_time(outcome.seconds), outcome.moves);
+        let result = format!(
+            "{} with {} moves",
+            crate::save::format_elapsed(outcome.elapsed),
+            outcome.moves
+        );
         text(p, &result);
         let board = setup.board().and_then(|id| save.board(id.key()));
         if outcome.assisted {

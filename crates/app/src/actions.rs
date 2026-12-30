@@ -9,14 +9,14 @@ use crate::save::{Save, Speed};
 use crate::scene::Highlight;
 use crate::sound::Sound;
 use crate::ui::Facts;
-use crate::view::View;
+use crate::view::{Hand, View};
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::time::Real;
 use cube::method::{self, Stage};
 use cube::{Cube, Turn, Vec3i, inverse_sequence, parse_sequence};
-use gameplay::{BoardId, ChapterId};
+use gameplay::{BoardId, ChapterId, Reason};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -163,13 +163,15 @@ pub fn perform(
     mut sounds: MessageWriter<Sound>,
     facts: Res<Facts>,
     mut clipboard: ResMut<Clipboard>,
+    mut hand: ResMut<Hand>,
 ) {
     for &action in actions.read() {
+        let session = game.session.position().session();
         match action {
             Action::Tab(tab) => {
                 screen.tab = tab;
                 if tab == Tab::Scores
-                    && let Some(board) = game.setup.board()
+                    && let Some(board) = game.session.setup().board()
                 {
                     screen.board = board;
                 }
@@ -178,7 +180,7 @@ pub fn perform(
             Action::Setup(setup) => {
                 coach.stop();
                 playback.clear();
-                puzzle.clear_queue();
+                puzzle.new_session();
                 screen.demo = None;
                 screen.pieces = None;
                 screen.tab = match setup {
@@ -189,10 +191,11 @@ pub fn perform(
             }
             Action::Chapter(id) if id.index() < CHAPTERS.len() => {
                 let chapter = id.index();
-                game.reset(&mut puzzle, &mut playback, Cube::solved());
+                game.reset_view(&mut puzzle, &mut playback, Cube::solved());
                 screen.tab = Tab::Tutorial;
                 screen.demo = None;
                 screen.pieces = None;
+                game.session.lesson(id);
                 coach.start_lesson(chapter);
             }
             Action::Chapter(id) => {
@@ -203,79 +206,96 @@ pub fn perform(
                 screen.demo = None;
                 screen.pieces = None;
                 screen.tab = Tab::Tutorial;
+                puzzle.new_session();
                 let setup = Setup::Practice { stage, only: false };
                 game::begin(setup, &mut game, &mut jobs);
             }
 
             Action::Solve(method) => {
                 let may_solve = game.accepts_turns() && !coach.is_guiding();
-                if may_solve && !puzzle.cube.is_solved() {
+                if may_solve
+                    && !puzzle.cube.is_solved()
+                    && game.session.compute(method, time.elapsed()).is_ok()
+                {
                     coach.stop();
                     playback.clear();
                     // Stop and a new request can arrive before the next job poll.
                     *jobs = Jobs::default();
-                    game::solve(method, &mut game, &puzzle, &time);
+                    game.thinking = None;
                 }
             }
             Action::Hint => {
                 if coach.is_active() {
                     coach.show_step();
+                    if coach.showing {
+                        game.session.deny(Reason::Demonstration);
+                    }
                 } else if game.accepts_turns() && !puzzle.cube.is_solved() {
                     playback.clear();
-                    game.assisted = true;
+                    game.session.deny(Reason::Hint);
                     coach.start_hint();
                 }
             }
-            Action::ShowStep => coach.show_step(),
+            Action::ShowStep => {
+                coach.show_step();
+                if coach.showing {
+                    game.session.deny(Reason::Demonstration);
+                }
+            }
             Action::Replan => coach.replan(),
             Action::Undo => game.undo(&mut puzzle),
             Action::Reset => {
                 coach.stop();
                 screen.demo = None;
-                game.reset(&mut puzzle, &mut playback, Cube::solved());
+                game.session.reset();
+                game.reset_view(&mut puzzle, &mut playback, Cube::solved());
             }
             Action::Stop => {
-                let guided = coach.is_guiding();
+                let hint = coach.mode() == Some(crate::coach::Mode::Hint);
                 coach.stop();
                 playback.clear();
-                puzzle.stop_queue();
                 screen.demo = None;
-                if guided
-                    || matches!(
-                        game.phase,
-                        Phase::Preparing | Phase::Mixing | Phase::Computing | Phase::Computer
-                    )
-                {
+                puzzle.stop_queue();
+                // Hiding a hint leaves the current attempt disqualified.
+                if !hint && game.phase() != Phase::Idle {
+                    *jobs = Jobs::default();
+                    puzzle.forget_history();
                     game.abandon();
                 }
             }
 
-            Action::PlayPause => {
+            Action::PlayPause if playback.is_loaded() => {
                 if playback.is_finished() {
                     if let (Some(sequence), Some(topic)) = (screen.demo, screen.topic) {
                         let yellow_up = crate::lessons::TOPICS[topic].yellow_up;
                         demo(sequence, yellow_up, &mut game, &mut puzzle, &mut playback);
                     }
-                } else {
-                    playback.playing = !playback.playing;
-                    // A solve that was paused is not a time to compare.
-                    game.assisted = true;
+                } else if playback.playing {
+                    if game.session.pause(time.elapsed()).is_ok() {
+                        playback.playing = false;
+                    }
+                } else if game.session.resume(time.elapsed()).is_ok() {
+                    playback.playing = true;
                 }
             }
-            Action::Forward | Action::Back => {
-                game.assisted = true;
-                playback.playing = false;
-                if puzzle.is_idle() {
-                    if action == Action::Forward {
+            Action::Forward | Action::Back if playback.is_loaded() && puzzle.is_idle() => {
+                let forward = action == Action::Forward;
+                if (forward && playback.is_finished()) || (!forward && !playback.can_step_back()) {
+                    continue;
+                }
+                if game.phase() == Phase::Idle && screen.demo.is_some() {
+                    game.session.demo();
+                }
+                if game.session.step(time.elapsed()).is_ok() {
+                    playback.playing = false;
+                    if forward {
                         playback.step_forward(&mut puzzle);
-                    } else if playback.can_step_back() {
+                    } else {
                         playback.step_back(&mut puzzle);
-                        if matches!(game.phase, Phase::Done(_)) {
-                            game.phase = Phase::Computer;
-                        }
                     }
                 }
             }
+            Action::PlayPause | Action::Forward | Action::Back => continue,
 
             Action::Speed(speed) => {
                 save.settings.speed = speed;
@@ -317,6 +337,14 @@ pub fn perform(
             }
             Action::CopyReport => screen.copied = Some(facts.copy_report(&mut clipboard)),
         }
+        if game.session.position().session() != session {
+            // A press that has not crossed the drag threshold still belongs to
+            // the old board. A held drag cannot be released onto its replacement.
+            *hand = Hand::Free;
+            if puzzle.is_held() {
+                puzzle.new_session();
+            }
+        }
         if !matches!(action, Action::Turn(_) | Action::Undo | Action::Forward | Action::Back) {
             sounds.write(Sound::Tap);
         }
@@ -337,7 +365,8 @@ fn demo(
         cube = method::yellow_up(&cube);
     }
     cube.apply_all(&inverse_sequence(&turns));
-    game.reset(puzzle, playback, cube);
+    game.reset_view(puzzle, playback, cube);
+    game.session.demo();
     playback.load_turns(turns, true);
 }
 
@@ -385,7 +414,7 @@ pub fn hold_still(
     mut view: ResMut<View>,
 ) {
     let explaining = coach.is_active()
-        || (playback.is_loaded() && game.phase == Phase::Idle)
+        || (playback.is_loaded() && matches!(game.phase(), Phase::Idle | Phase::Demo { .. }))
         || (matches!(screen.tab, Tab::Learn | Tab::Tutorial) && !game.clock_runs());
     if !explaining {
         if view.home.is_some() {

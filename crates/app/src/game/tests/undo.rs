@@ -32,7 +32,7 @@ fn repeated_undo_reserves_queued_active_and_committed_turns_in_order() {
     session.act(Action::Undo);
     session.settle();
     assert!(session.get::<Puzzle>().cube.is_solved());
-    assert_eq!(session.get::<Game>().moves, 4, "F never started");
+    assert_eq!(session.get::<Game>().session.moves(), 4, "F never started");
     session.act(Action::Undo);
     session.settle();
     assert!(session.get::<Puzzle>().cube.is_solved());
@@ -45,10 +45,10 @@ fn cancelling_a_queued_turn_disqualifies_without_starting_the_clock() {
     session.settle();
     let before = session.get::<Puzzle>().cube.clone();
     session.act(Action::Undo);
-    assert!(!session.get::<Game>().assisted, "no player history yet");
+    assert!(!session.get::<Game>().session.assisted(), "no player history yet");
     session.turns("R");
     session.act(Action::Undo);
-    assert!(session.get::<Game>().assisted);
+    assert!(session.get::<Game>().session.assisted());
     assert!(!session.get::<Game>().clock_runs());
     session.settle();
     assert_eq!(session.get::<Puzzle>().cube, before);
@@ -67,7 +67,7 @@ fn a_committed_turn_can_be_undone_but_the_attempt_cannot_score() {
     session.turns("F");
     session.settle();
     session.act(Action::Undo);
-    assert!(session.get::<Game>().assisted);
+    assert!(session.get::<Game>().session.assisted());
     session.settle();
     assert_eq!(session.get::<Puzzle>().cube, before);
     session.turns("D U' B F' L R' D U'");
@@ -133,5 +133,5 @@ fn an_unreleased_drag_cannot_reverse_an_earlier_turn() {
     session.0.world_mut().resource_mut::<Puzzle>().release(0.0);
     session.settle();
     assert_eq!(session.get::<Puzzle>().cube, before);
-    assert!(!session.get::<Game>().assisted);
+    assert!(!session.get::<Game>().session.assisted());
 }

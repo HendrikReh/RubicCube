@@ -139,6 +139,7 @@ impl Session {
     pub fn prepare(&mut self, setup: Setup) {
         self.reset();
         self.setup = setup;
+        self.attempt = Attempt::new(setup.board());
         self.phase = Phase::Preparing;
     }
 
@@ -194,7 +195,6 @@ impl Session {
             }
             _ => Phase::Ready,
         };
-        self.attempt = Attempt::new(self.setup.board());
         Ok(())
     }
 
@@ -226,6 +226,7 @@ impl Session {
 
     pub fn compute(&mut self, method: Method, now: Duration) -> Result<(), Rejected> {
         match self.phase {
+            Phase::Inspecting { deadline } if now >= deadline => self.deny(Reason::Takeover),
             Phase::Ready | Phase::Inspecting { .. } => {}
             Phase::Idle | Phase::Solving | Phase::Done(_) => self.deny(Reason::Takeover),
             _ => return Err(Rejected),
@@ -272,7 +273,10 @@ impl Session {
     pub fn step(&mut self, now: Duration) -> Result<(), Rejected> {
         match self.phase {
             Phase::Playing(_) | Phase::Demo { paused: false } => self.pause(now)?,
-            Phase::Done(Completion { method: Some(m), .. }) => self.phase = Phase::Paused(m),
+            Phase::Done(Completion { method: Some(m), .. }) => {
+                self.attempt.reopen();
+                self.phase = Phase::Paused(m);
+            }
             Phase::Paused(_) | Phase::Demo { paused: true } => {}
             _ => return Err(Rejected),
         }
@@ -282,6 +286,11 @@ impl Session {
 
     /// A turn accepted just before Solve may arrive while waiting to launch the job.
     pub fn player_turn(&mut self, turn: Turn) -> Result<(), Rejected> {
+        // A timed layer needs a start timestamp before its settlement. Otherwise
+        // a caller could present a changed board as an untouched computer solve.
+        if !turn.is_whole_cube() && matches!(self.phase, Phase::Ready | Phase::Inspecting { .. }) {
+            return Err(Rejected);
+        }
         if matches!(self.phase, Phase::Computing(_)) {
             if !turn.is_whole_cube() {
                 self.deny(Reason::Takeover);
@@ -294,6 +303,15 @@ impl Session {
         }
         self.position.advance();
         self.moves = self.moves.saturating_add(cube::move_count([&turn]) as u32);
+        Ok(())
+    }
+
+    /// Reorientation and coach moves change the position without adding a player move.
+    pub fn uncounted_turn(&mut self) -> Result<(), Rejected> {
+        if matches!(self.phase, Phase::Preparing | Phase::Mixing { .. } | Phase::Computing(_)) {
+            return Err(Rejected);
+        }
+        self.position.advance();
         Ok(())
     }
 

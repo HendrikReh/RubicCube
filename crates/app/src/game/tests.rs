@@ -2,6 +2,7 @@
 
 mod setup;
 mod solving;
+mod transitions;
 mod tutorial;
 mod undo;
 
@@ -70,14 +71,14 @@ impl Session {
             self.frame(16);
             if self.get::<Puzzle>().is_idle()
                 && !self.get::<Jobs>().is_busy()
-                && self.get::<Game>().phase != Phase::Computing
+                && !matches!(self.get::<Game>().phase(), Phase::Computing(_))
                 && !self.get::<Playback>().playing
                 && !self.get::<Coach>().showing
             {
                 return;
             }
         }
-        panic!("session did not settle in {:?}", self.get::<Game>().phase);
+        panic!("session did not settle in {:?}", self.get::<Game>().phase());
     }
 }
 
@@ -90,14 +91,14 @@ fn setup_and_buffered_turns_follow_the_frame_clock() {
     let mut session = Session::new();
     session.act(pattern("six-spots"));
     session.frame(16);
-    assert_eq!(session.get::<Game>().phase, Phase::Preparing);
+    assert_eq!(session.get::<Game>().phase(), Phase::Preparing);
     session.settle();
-    assert_eq!(session.get::<Game>().phase, Phase::Ready);
+    assert_eq!(session.get::<Game>().phase(), Phase::Ready);
     session.turns("D U'");
     session.frame(64);
-    assert_eq!(session.get::<Game>().moves, 1);
+    assert_eq!(session.get::<Game>().session.moves(), 1);
     session.settle();
-    assert_eq!(session.get::<Game>().moves, 2);
+    assert_eq!(session.get::<Game>().session.moves(), 2);
     session.turns("B F' L R' D U'");
     session.settle();
     assert!(session.get::<Puzzle>().cube.is_solved());
@@ -111,10 +112,10 @@ fn stop_cancels_a_pending_computer_solve() {
     session.settle();
     let before = session.get::<Puzzle>().cube.clone();
     session.act(Action::Solve(Method::Shortest));
-    assert_eq!(session.get::<Game>().phase, Phase::Computing);
+    assert!(matches!(session.get::<Game>().phase(), Phase::Computing(_)));
     session.act(Action::Stop);
     session.settle();
-    assert_eq!(session.get::<Game>().phase, Phase::Idle);
+    assert_eq!(session.get::<Game>().phase(), Phase::Idle);
     assert_eq!(session.get::<Puzzle>().cube, before);
     assert!(session.get::<Save>().boards.is_empty());
 }

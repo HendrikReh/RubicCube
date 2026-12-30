@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A cancelled drag leaves the clock stopped. A committed drag counts from the start of the layer movement. Inspection uses its exact deadline even across a slow frame.
+- Undo follows the cube when a hint changes its orientation. Replacing the puzzle releases any pending sticker press.
+- A session now verifies each setup turn and the complete board before it can earn a score. Timing, score eligibility and Undo run in a portable gameplay crate.
+
 - Short solution replaces Shortest in Play and Scores. It uses a 100 ms soft search budget and keeps existing score records compatible.
 - Stop and changing positions now cancel background searches. Both solve methods check their results before playback.
 - Half turns, slices and wide turns count once each. Whole-cube rotations cost no moves.
