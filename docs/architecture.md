@@ -98,6 +98,7 @@ The render world counts ready passes only with the filter present. The main
 world copies the light handles to the camera and retires the filter after
 six passes, keeping the camera light.
 
+The [panel and HUD](ui.md) keep separate projections for each visible section.
 [UiPlugin](../crates/app/src/ui/mod.rs) composites a full-window transparent
 camera over the scene with premultiplied alpha. Project the panel, About
 and HUD before UI preparation, stacking **and** visibility propagation.

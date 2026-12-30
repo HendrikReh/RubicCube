@@ -123,8 +123,11 @@ Bevy does not update then: scripts stall and screenshots are black.
   - Keys, panel buttons, scripted turns and committed drags enter `actions::perform`.
     Gameplay intent goes through `Session::dispatch`. Apply each returned event
     before reading another command. The UI and audio use live controls and receipts.
-  - `ui/panel.rs` rebuilds the panel whenever `Shown` changes. Widgets hold no
-    state of their own.
+  - [Panel and HUD projections](docs/ui.md) separate navigation, notices, the
+    active page, footer, timer and playback strip. Preserve scroll during
+    updates to the same page. Keep the loaded font handle alive.
+  - [Native services](docs/platform.md) belong in the app. Preserve the macOS
+    window lifetime workaround in `window.rs` until shutdown tests support removal.
   - `ui/about.rs` is the About dialog. Version and copyright are set in the
     workspace `Cargo.toml`; `build.rs` adds the commit and the tool versions.
   - `save.rs` owns the save and its writer. `save/codec.rs` validates and migrates JSON.
@@ -144,4 +147,4 @@ Bevy does not update then: scripts stall and screenshots are black.
 - Purple is for surfaces because it is the one hue that is not on the cube.
   Yellow marks the one next thing to do, never decoration.
 - Interface texts are plain British English, short, and name what the user sees.
-- Scores only count without help: set `game.assisted` for anything that helps.
+- Keep ranking eligibility and assistance reasons in the gameplay session.

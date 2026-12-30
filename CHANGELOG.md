@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The panel keeps unrelated widgets and scroll position when settings change. Scores refresh when the selected board gets a result.
 - Moving between displays with different pixel densities keeps the full panel width beside the cube.
 - Fast Shift and Command shortcuts now follow key order even when released in the same frame. Releasing and pressing again quickly no longer leaves a layer stuck.
 

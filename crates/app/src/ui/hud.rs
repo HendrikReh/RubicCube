@@ -326,6 +326,19 @@ fn digits_of(elapsed: Duration) -> [usize; 6] {
     [minutes / 10, minutes % 10, whole / 10, whole % 10, part / 10, part % 10]
 }
 
+#[derive(Default)]
+pub struct TimerReading {
+    digits: Option<[usize; 6]>,
+    moves: Option<u32>,
+    status: Option<TimerStatus>,
+}
+
+#[derive(PartialEq)]
+enum TimerStatus {
+    Message(&'static str),
+    Result(crate::game::Outcome),
+}
+
 pub fn update_timer(
     game: Res<Game>,
     coach: Res<Coach>,
@@ -334,7 +347,7 @@ pub fn update_timer(
     mut segments: Query<(&Segment, &mut BackgroundColor)>,
     mut status: Single<&mut Text, (With<Status>, Without<Moves>)>,
     mut moves: Single<&mut Text, (With<Moves>, Without<Status>)>,
-    mut shown: Local<Option<[usize; 6]>>,
+    mut shown: Local<TimerReading>,
 ) {
     if !(game.is_changed() || coach.is_changed()) {
         return;
@@ -355,8 +368,8 @@ pub fn update_timer(
         .map(Duration::from_secs)
         .unwrap_or_else(|| game.reading());
     let digits = digits_of(seconds);
-    if *shown != Some(digits) {
-        *shown = Some(digits);
+    if shown.digits != Some(digits) {
+        shown.digits = Some(digits);
         for (segment, mut color) in &mut segments {
             let on = DIGITS[digits[segment.digit]] & (1 << segment.bar) != 0;
             let next = if on { theme::LCD_ON } else { theme::LCD_OFF };
@@ -367,41 +380,57 @@ pub fn update_timer(
             leading.display = display;
         }
     }
-    set_text(&mut moves, game.session.moves().to_string());
-    set_text(&mut status, status_text(&game, &coach));
+    let count = game.session.moves();
+    if shown.moves != Some(count) {
+        set_text(&mut moves, count.to_string());
+        shown.moves = Some(count);
+    }
+    let label = timer_status(&game, &coach);
+    if shown.status.as_ref() != Some(&label) {
+        set_text(&mut status, label.text());
+        shown.status = Some(label);
+    }
 }
 
-fn status_text(game: &Game, coach: &Coach) -> String {
+fn timer_status(game: &Game, coach: &Coach) -> TimerStatus {
     if game.session.assisted()
         && let Some(message) = game.exclusion()
     {
-        return message.into();
+        return TimerStatus::Message(message);
     }
-    match &game.phase() {
-        Phase::Idle | Phase::Tutorial(_) | Phase::Demo { .. } => String::new(),
-        Phase::Preparing => "Working out a position".into(),
-        Phase::Mixing { .. } => "Mixing up the cube".into(),
-        Phase::Inspecting { .. } => "Take a good look. Your first turn starts the clock.".into(),
+    TimerStatus::Message(match game.phase() {
+        Phase::Idle | Phase::Tutorial(_) | Phase::Demo { .. } => "",
+        Phase::Preparing => "Working out a position",
+        Phase::Mixing { .. } => "Mixing up the cube",
+        Phase::Inspecting { .. } => "Take a good look. Your first turn starts the clock.",
         Phase::Ready if coach.mode() == Some(Mode::Hint) => {
-            "Your first turn starts the clock. With a hint, the time does not count.".into()
+            "Your first turn starts the clock. With a hint, the time does not count."
         }
-        Phase::Ready => "Ready. Your first turn starts the clock.".into(),
-        Phase::Solving => "Solving".into(),
-        Phase::Computing(_) => "The computer is looking for a way".into(),
+        Phase::Ready => "Ready. Your first turn starts the clock.",
+        Phase::Solving => "Solving",
+        Phase::Computing(_) => "The computer is looking for a way",
         Phase::Playing(method) | Phase::Paused(method) => match method {
-            Method::Shortest => "The computer follows a short solution".into(),
-            Method::LayerByLayer => "The computer solves it layer by layer".into(),
+            Method::Shortest => "The computer follows a short solution",
+            Method::LayerByLayer => "The computer solves it layer by layer",
         },
-        Phase::Done(result) => {
-            let outcome = game.outcome(*result);
-            let who = if outcome.solver == Solver::Human { "Solved" } else { "Computer done" };
-            let rate = outcome.moves as f32 / outcome.elapsed.as_secs_f32().max(0.01);
-            let place = match (outcome.place, outcome.solver) {
-                (Some(1), Solver::Human) => ". New best time!".to_owned(),
-                (Some(place), Solver::Human) => format!(". Number {place} on your list"),
-                _ => String::new(),
-            };
-            format!("{who} at {rate:.1} turns a second{place}")
+        Phase::Done(result) => return TimerStatus::Result(game.outcome(result)),
+    })
+}
+
+impl TimerStatus {
+    fn text(&self) -> String {
+        match self {
+            Self::Message(msg) => (*msg).to_owned(),
+            Self::Result(outcome) => {
+                let who = if outcome.solver == Solver::Human { "Solved" } else { "Computer done" };
+                let rate = outcome.moves as f32 / outcome.elapsed.as_secs_f32().max(0.01);
+                let place = match (outcome.place, outcome.solver) {
+                    (Some(1), Solver::Human) => ". New best time!".to_owned(),
+                    (Some(place), Solver::Human) => format!(". Number {place} on your list"),
+                    _ => String::new(),
+                };
+                format!("{who} at {rate:.1} turns a second{place}")
+            }
         }
     }
 }
@@ -409,11 +438,11 @@ fn status_text(game: &Game, coach: &Coach) -> String {
 pub fn update_labels(
     game: Res<Game>,
     coach: Res<Coach>,
-    playback: Res<Playback>,
+    mut shown: Local<Vec<Turn>>,
     mut title: Single<&mut Text, (With<Title>, Without<Subtitle>)>,
     mut subtitle: Single<&mut Text, (With<Subtitle>, Without<Title>)>,
 ) {
-    if !(game.is_changed() || coach.is_changed() || playback.is_changed()) {
+    if !(game.is_changed() || coach.is_changed()) {
         return;
     }
     let name = match game.session.setup() {
@@ -426,12 +455,17 @@ pub fn update_labels(
             None => "",
         },
     };
-    set_text(&mut title, name.to_owned());
+    if title.0 != name {
+        name.clone_into(&mut title.0);
+    }
     let scramble = match game.session.setup() {
-        Setup::Random | Setup::Pattern(_) => format_sequence(game.session.scramble()),
-        _ => String::new(),
+        Setup::Random | Setup::Pattern(_) => game.session.scramble(),
+        _ => &[],
     };
-    set_text(&mut subtitle, scramble);
+    if shown.as_slice() != scramble {
+        set_text(&mut subtitle, format_sequence(scramble));
+        scramble.clone_into(&mut shown);
+    }
 }
 
 /// Tells the camera how much room is left for the cube.
@@ -456,74 +490,86 @@ enum Chip {
     TakeBack,
 }
 
-#[derive(PartialEq, Default)]
-pub struct StripContent {
-    chips: Vec<(Turn, Chip)>,
-    controls: bool,
-    play_label: &'static str,
-    progress: String,
+/// Borrow the active explanation's turns. Tick-only frames need neither
+/// a temporary list of chips nor a formatted progress string.
+#[derive(Default)]
+struct StripView<'a> {
+    turns: &'a [Turn],
+    next: usize,
+    expected: Option<Turn>,
+    back: Option<Turn>,
+    controls: Option<ControlLabels>,
 }
 
-fn strip_content(coach: &Coach, playback: &Playback, game: &Game) -> StripContent {
-    let state = |i: usize, done: usize| match i.cmp(&done) {
-        std::cmp::Ordering::Less => Chip::Done,
-        std::cmp::Ordering::Equal => Chip::Next,
-        std::cmp::Ordering::Greater => Chip::Later,
-    };
-    if coach.is_active() {
-        let back = coach.undo_first();
-        let mut chips: Vec<_> = back.iter().map(|&t| (t, Chip::TakeBack)).collect();
-        for (i, &turn) in coach.turns().iter().enumerate() {
-            let (mut turn, mut chip) = (turn, state(i, coach.done()));
-            if chip == Chip::Next {
-                if back.is_some() {
-                    chip = Chip::Later;
-                } else {
-                    // Half of a half turn may be done already.
-                    turn = coach.expected().unwrap_or(turn);
-                }
+#[derive(PartialEq)]
+struct ControlLabels {
+    play: &'static str,
+    group: Option<(usize, usize)>,
+    done: usize,
+    total: usize,
+}
+
+impl ControlLabels {
+    fn progress(&self) -> String {
+        match self.group {
+            Some((group, groups)) => {
+                format!("Step {group} of {groups} · {}/{} done", self.done, self.total)
             }
-            chips.push((turn, chip));
+            None => format!("Turn {} of {}", self.done, self.total),
         }
-        return StripContent { chips, ..default() };
     }
-    let Some(step) = playback.current() else { return StripContent::default() };
-    StripContent {
-        chips: step
-            .group
-            .turns
-            .iter()
-            .enumerate()
-            .map(|(i, &turn)| {
-                if i == step.turn_index
-                    && let Some(shown) = step.turn
-                {
-                    (shown, Chip::Next)
-                } else {
-                    (turn, state(i, step.turn_index))
-                }
-            })
-            .collect(),
-        controls: true,
-        play_label: match (playback.is_finished(), game.session.playing(), &game.phase()) {
-            (true, _, Phase::Idle) => "Again",
-            // A finished solve can only be looked at again step by step.
-            (true, ..) => "",
-            (_, true, _) => "Pause",
-            _ => "Play",
-        },
-        progress: if playback.groups().len() > 1 {
-            format!(
-                "Step {} of {} · {}/{} done",
-                step.group_index + 1,
-                playback.groups().len(),
-                playback.turns_done(),
-                playback.turns_total()
-            )
-        } else {
-            format!("Turn {} of {}", playback.turns_done(), playback.turns_total())
-        },
+}
+
+impl StripView<'_> {
+    fn chips(&self) -> impl Iterator<Item = (Turn, Chip)> {
+        let back = self.back.into_iter().map(|turn| (turn, Chip::TakeBack));
+        back.chain(self.turns.iter().enumerate().map(|(i, &turn)| match i.cmp(&self.next) {
+            std::cmp::Ordering::Less => (turn, Chip::Done),
+            std::cmp::Ordering::Equal if self.back.is_none() => {
+                (self.expected.unwrap_or(turn), Chip::Next)
+            }
+            _ => (turn, Chip::Later),
+        }))
     }
+}
+
+fn strip_content<'a>(coach: &'a Coach, playback: &'a Playback, game: &Game) -> StripView<'a> {
+    if coach.is_active() {
+        return StripView {
+            turns: coach.turns(),
+            next: coach.done(),
+            // Half of a half turn may be done already.
+            expected: coach.expected(),
+            back: coach.undo_first(),
+            controls: None,
+        };
+    }
+    let Some(step) = playback.current() else { return StripView::default() };
+    let groups = playback.groups().len();
+    StripView {
+        turns: &step.group.turns,
+        next: step.turn_index,
+        expected: step.turn,
+        back: None,
+        controls: Some(ControlLabels {
+            play: match (playback.is_finished(), game.session.playing(), game.phase()) {
+                (true, _, Phase::Idle) => "Again",
+                // A finished solve can only be looked at again step by step.
+                (true, ..) => "",
+                (_, true, _) => "Pause",
+                _ => "Play",
+            },
+            group: (groups > 1).then_some((step.group_index + 1, groups)),
+            done: playback.turns_done(),
+            total: playback.turns_total(),
+        }),
+    }
+}
+
+#[derive(Default)]
+pub struct StripContent {
+    chips: Vec<(Turn, Chip)>,
+    controls: Option<ControlLabels>,
 }
 
 pub fn update_strip(
@@ -539,20 +585,19 @@ pub fn update_strip(
     mut progress: Single<&mut Text, (With<Progress>, Without<PlayLabel>)>,
     mut shown: Local<Option<StripContent>>,
 ) {
-    let content = strip_content(&coach, &playback, &game);
-    if shown.as_ref() == Some(&content) {
+    if shown.is_some() && !(coach.is_changed() || playback.is_changed() || game.is_changed()) {
         return;
     }
+    let content = strip_content(&coach, &playback, &game);
+    let first = shown.is_none();
+    let last = shown.get_or_insert_default();
     let show = |visible: bool| if visible { Display::Flex } else { Display::None };
-    strip.display = show(!content.chips.is_empty());
-    controls.display = show(content.controls);
-    play_button.display = show(!content.play_label.is_empty());
-    set_text(&mut play_label, content.play_label.to_owned());
-    set_text(&mut progress, content.progress.clone());
-
-    if shown.as_ref().map(|s| &s.chips) != Some(&content.chips) {
+    if first || !content.chips().eq(last.chips.iter().copied()) {
+        last.chips.clear();
+        last.chips.extend(content.chips());
+        strip.display = show(!last.chips.is_empty());
         commands.entity(*chips).despawn_children().with_children(|parent| {
-            for &(turn, chip) in &content.chips {
+            for &(turn, chip) in &last.chips {
                 let (background, text) = match chip {
                     Chip::Done => (Color::NONE, theme::MUTED.with_alpha(0.5)),
                     Chip::Next => (theme::ACCENT, theme::ON_ACCENT),
@@ -579,7 +624,17 @@ pub fn update_strip(
             }
         });
     }
-    *shown = Some(content);
+    if first || last.controls != content.controls {
+        let label = content.controls.as_ref();
+        controls.display = show(label.is_some());
+        play_button.display = show(label.is_some_and(|c| !c.play.is_empty()));
+        let play = label.map_or("", |c| c.play);
+        if play_label.0 != play {
+            play.clone_into(&mut play_label.0);
+        }
+        set_text(&mut progress, label.map_or_else(String::new, ControlLabels::progress));
+        last.controls = content.controls;
+    }
 }
 
 fn set_text(text: &mut Mut<Text>, value: String) {
@@ -593,6 +648,86 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_running_clock_only_changes_the_digits() {
+        use super::super::panel::{self, Content, Footer, Tabs};
+        use crate::{actions::Screen, puzzle::Puzzle, save::Save};
+        let mut game = Game::default();
+        let session = &mut game.session;
+        let turns = cube::parse_sequence("R U").unwrap();
+        session.prepare(Setup::Random);
+        session.prepared(session.position(), &cube::Cube::solved(), turns.clone()).unwrap();
+        for &turn in &turns {
+            session.setup_turn(turn).unwrap();
+        }
+        session.mixed(&cube::Cube::from_sequence(&turns), Duration::ZERO, false).unwrap();
+        session.tick(Duration::ZERO, Some(Duration::ZERO));
+        let mut app = App::new();
+        app.insert_resource(game)
+            .init_resource::<Coach>()
+            .init_resource::<Playback>()
+            .init_resource::<Screen>()
+            .init_resource::<Puzzle>()
+            .init_resource::<Save>()
+            .add_systems(Startup, (spawn, panel::spawn))
+            .add_systems(PostUpdate, (panel::rebuild, update_strip, update_timer, update_labels));
+        app.update();
+        let world = app.world_mut();
+        let root = world.query_filtered::<Entity, With<Content>>().single(world).unwrap();
+        world.get_mut::<ScrollPosition>(root).unwrap().y = 120.0;
+        let widgets = |world: &mut World| {
+            let mut query =
+                world.query_filtered::<&Children, Or<(With<Tabs>, With<Footer>, With<Content>)>>();
+            let children =
+                query.iter(world).flat_map(|kids| kids[..].iter().copied()).collect::<Vec<_>>();
+            let labels = world
+                .query::<(Entity, Ref<Text>)>()
+                .iter(world)
+                .map(|(id, text)| (id, text.last_changed()))
+                .collect::<Vec<_>>();
+            (children, labels)
+        };
+        let digits = |world: &mut World| {
+            world
+                .query_filtered::<&BackgroundColor, With<Segment>>()
+                .iter(world)
+                .map(|color| color.0)
+                .collect::<Vec<_>>()
+        };
+        let before = widgets(world);
+        let initial = digits(world);
+        for tick in 1..=12 {
+            app.world_mut().resource_mut::<Game>().now = Duration::from_millis(10 * tick);
+            app.update();
+            assert_eq!(widgets(app.world_mut()), before);
+            assert_eq!(app.world().get::<ScrollPosition>(root).unwrap().y, 120.0);
+        }
+        assert_ne!(digits(app.world_mut()), initial);
+    }
+
+    #[test]
+    fn pausing_relabels_the_control_without_replacing_turns() {
+        let mut app = App::new();
+        app.init_resource::<Game>()
+            .init_resource::<Coach>()
+            .init_resource::<Playback>()
+            .add_systems(Startup, spawn)
+            .add_systems(PostUpdate, update_strip);
+        app.world_mut().resource_mut::<Game>().session.demo();
+        app.world_mut().resource_mut::<Playback>().load_turns(cube::parse_sequence("R U").unwrap());
+        let frame = |app: &mut App, label: &str| {
+            app.update();
+            let world = app.world_mut();
+            let text = world.query_filtered::<&Text, With<PlayLabel>>().single(world).unwrap();
+            assert_eq!(text.0, label);
+            world.query_filtered::<&Children, With<Chips>>().single(world).unwrap().to_vec()
+        };
+        let playing = frame(&mut app, "Pause");
+        assert_eq!(playing.len(), 2);
+        app.world_mut().resource_mut::<Game>().session.pause(Duration::ZERO).unwrap();
+        assert_eq!(frame(&mut app, "Play"), playing);
+    }
+
+    #[test]
     fn the_reverse_chip_names_the_inverse_without_decrementing_early() {
         let mut playback = Playback::default();
         playback.load_turns(cube::parse_sequence("R U").unwrap());
@@ -602,10 +737,12 @@ mod tests {
         assert!(history.settle(id).is_some());
         assert!(playback.finish(id));
         playback.schedule(&mut history, gameplay::Direction::Back).unwrap();
-        let strip = strip_content(&Coach::default(), &playback, &Game::default());
-        assert_eq!(strip.progress, "Turn 1 of 2");
-        assert_eq!(strip.chips[0].0, "R'".parse().unwrap());
-        assert!(strip.chips[0].1 == Chip::Next);
+        let coach = Coach::default();
+        let strip = strip_content(&coach, &playback, &Game::default());
+        assert_eq!(strip.controls.as_ref().unwrap().progress(), "Turn 1 of 2");
+        let (turn, chip) = strip.chips().next().unwrap();
+        assert_eq!(turn, "R'".parse().unwrap());
+        assert!(chip == Chip::Next);
     }
 
     #[test]

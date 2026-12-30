@@ -1,21 +1,26 @@
 //! The panel on the right: Play, Learn, Tutorial and Scores.
 //!
-//! The panel is a function of what it shows. Whenever that changes, its content
-//! is built afresh, so there is no state in the widgets to get out of step.
+//! The tab bar, notice, footer and current page have independent cache keys.
+//! The scroll container survives every change.
+
+mod model;
+use model::{Activity, Badge, CoachCard, Instructions, Learn, Page, Play, ScorePage, Tutorial};
 
 use super::widgets::*;
 use crate::actions::{Action, Screen, Tab, next_chapter};
 use crate::coach::{Coach, Finished, Mode};
-use crate::game::{Game, Method, Outcome, Phase, Setup};
+use crate::game::{Game, Method, Outcome, Setup};
 use crate::lessons::{Block, Pieces, TOPICS};
 use crate::playback::Playback;
 use crate::puzzle::Puzzle;
-use crate::save::{Entry, Save, Settings, Solver, Speed, format_date, format_elapsed, format_time};
+use crate::save::{
+    Board, Entry, Save, Solver, Speed, Status, format_date, format_elapsed, format_time,
+};
 use crate::theme;
 use bevy::prelude::*;
 use cube::method::Stage;
 use cube::{Cube, Face, Turn, patterns};
-use gameplay::{Achievement, ChapterId, ComputerTimes, PaceClass, Progress, Scores, Unit};
+use gameplay::{ChapterId, ComputerTimes, PaceClass, Scores, Unit};
 
 #[derive(Component)]
 pub struct Tabs;
@@ -82,48 +87,14 @@ pub fn spawn(mut commands: Commands) {
     ));
 }
 
-/// Everything the panel depends on.
-#[derive(Clone, PartialEq)]
-pub struct Shown {
-    screen: Screen,
-    settings: Settings,
-    progress: Progress,
-    earlier_chapters: usize,
-    status: crate::save::Status,
-    unsaved: bool,
-    setup: Setup,
-    activity: Activity,
-    can_undo: bool,
-    can_hint: bool,
-    can_solve: bool,
-    coach: Option<CoachCard>,
-    explanation: Option<(String, String)>,
-    /// Length of the solution and how long it took to find.
-    solution: Option<(usize, u128)>,
-}
-
-/// The phases as far as the panel tells them apart.
-#[derive(Clone, Debug, PartialEq)]
-enum Activity {
-    Free,
-    Busy,
-    Human,
-    Computer,
-    Done(Outcome),
-}
-
-#[derive(Clone, PartialEq)]
-struct CoachCard {
-    mode: Mode,
-    finished: Option<Finished>,
-    stage: Option<Stage>,
-    text: String,
-    praise: Option<String>,
-    take_back: Option<Turn>,
-    showing: bool,
-    has_turns: bool,
-    can_show: bool,
-    can_replan: bool,
+/// Persistent roots keep scroll state and unaffected button entities alive.
+#[derive(Default)]
+pub struct Panel {
+    tab: Option<Tab>,
+    notice: Option<(Status, bool)>,
+    sound: Option<bool>,
+    page: Option<Page>,
+    instructions: Instructions,
 }
 
 pub fn rebuild(
@@ -140,87 +111,73 @@ pub fn rebuild(
     notice: Single<Entity, With<Notice>>,
     content: Single<(Entity, &mut ScrollPosition), With<Content>>,
     footer: Single<Entity, With<Footer>>,
-    mut last: Local<Option<Shown>>,
+    mut last: Local<Panel>,
 ) {
-    let activity = match game.phase() {
-        Phase::Idle | Phase::Tutorial(_) | Phase::Demo { .. } => Activity::Free,
-        Phase::Preparing | Phase::Mixing { .. } | Phase::Computing(_) => Activity::Busy,
-        Phase::Ready | Phase::Inspecting { .. } | Phase::Solving => Activity::Human,
-        Phase::Playing(_) | Phase::Paused(_) => Activity::Computer,
-        Phase::Done(outcome) => Activity::Done(game.outcome(outcome)),
-    };
-    let explanation = playback
-        .current()
-        .filter(|step| step.turn.is_some() && !step.group.text.is_empty())
-        .map(|step| (step.group.heading.clone(), step.group.text.clone()));
-    let controls = crate::actions::controls(&puzzle, &coach, &playback, &screen);
-    let shown = Shown {
-        screen: screen.clone(),
-        settings: save.settings.clone(),
-        progress: save.progress,
-        earlier_chapters: save.earlier_chapters,
-        status: save.status,
-        unsaved: save.unsaved,
-        setup: game.session.setup(),
-        activity,
-        can_undo: game.session.can_undo(&controls),
-        can_solve: game.session.can_solve(&controls),
-        can_hint: game.session.can_hint(&controls),
-        coach: coach.mode().filter(|_| coach.is_active() || screen.tab == Tab::Tutorial).map(
-            |mode| CoachCard {
-                mode,
-                finished: coach.finished(),
-                stage: coach.stage(),
-                text: coach.text().to_owned(),
-                praise: coach.praise().map(str::to_owned),
-                take_back: coach.undo_first(),
-                showing: coach.showing(),
-                can_show: game.session.can_show_step(&controls),
-                can_replan: game.session.can_replan(&controls),
-                has_turns: !coach.turns().is_empty(),
-            },
-        ),
-        explanation,
-        solution: game.thinking.map(|t| (playback.turns_total(), t.as_micros())),
-    };
-    if last.as_ref() == Some(&shown) {
+    if last.page.is_some()
+        && !(screen.is_changed()
+            || game.is_changed()
+            || coach.is_changed()
+            || playback.is_changed()
+            || puzzle.is_changed()
+            || save.is_changed())
+    {
         return;
     }
-
-    let (content, mut scroll) = content.into_inner();
-    let same_page = last.as_ref().is_some_and(|l| {
-        l.screen.tab == shown.screen.tab
-            && l.screen.topic == shown.screen.topic
-            && l.screen.board == shown.screen.board
-            // A new card at the top should be seen.
-            && l.coach.as_ref().map(|c| (c.mode, c.finished, c.stage)) ==
-                shown.coach.as_ref().map(|c| (c.mode, c.finished, c.stage))
-            && l.activity == shown.activity
-    });
-    if !same_page {
-        scroll.y = 0.0;
+    if last.tab != Some(screen.tab) {
+        commands.entity(*tabs).despawn_children().with_children(|p| draw_tabs(p, screen.tab));
+        last.tab = Some(screen.tab);
+    }
+    let status =
+        (save.status, save.unsaved && !matches!(save.status, Status::Ready | Status::Failed));
+    if last.notice != Some(status) {
+        commands.entity(*notice).despawn_children().with_children(|p| draw_notice(p, status));
+        last.notice = Some(status);
+    }
+    if last.sound != Some(save.settings.sound) {
+        commands.entity(*footer).despawn_children().with_children(|p| {
+            let label = if save.settings.sound { "Sound is on" } else { "Sound is off" };
+            button(p, label, Action::ToggleSound, Style::Quiet);
+            button(p, "About", Action::About(true), Style::Quiet);
+            button(p, "Solved cube", Action::Reset, Style::Quiet);
+        });
+        last.sound = Some(save.settings.sound);
     }
 
-    commands.entity(*notice).despawn_children().with_children(|p| draw_notice(p, &shown));
-    commands.entity(*tabs).despawn_children().with_children(|p| draw_tabs(p, shown.screen.tab));
-    commands.entity(content).despawn_children().with_children(|p| match shown.screen.tab {
-        Tab::Play => draw_play(p, &shown, &save),
-        Tab::Learn => draw_learn(p, &shown),
-        Tab::Tutorial => draw_tutorial(p, &shown),
-        Tab::Scores => draw_scores(p, &shown, &save),
+    // A clock tick changes Game. Learn and Scores can ignore all gameplay activity.
+    if !save.is_changed() {
+        match (&last.page, screen.tab) {
+            (Some(Page::Scores(s)), Tab::Scores) if s.board == screen.board => return,
+            (Some(Page::Learn(_)), Tab::Learn) if !screen.is_changed() => return,
+            _ => {}
+        }
+    }
+    let page = Page::new(&screen, &game, &coach, &playback, &puzzle, &save);
+    let (heading, text) = page.instructions(&coach, &playback);
+    if !last.instructions.update(heading, text) && last.page.as_ref() == Some(&page) {
+        return;
+    }
+    let (content, mut scroll) = content.into_inner();
+    if !last.page.as_ref().is_some_and(|previous| previous.same_location(&page)) {
+        scroll.y = 0.0;
+    }
+    commands.entity(content).despawn_children().with_children(|p| match &page {
+        Page::Play(play) => {
+            let board = play.setup.board().and_then(|id| save.board(id.key()));
+            draw_play(p, play, &last.instructions, board);
+        }
+        Page::Learn(learn) => draw_learn(p, learn),
+        Page::Tutorial(tutorial) => draw_tutorial(p, tutorial, &last.instructions),
+        Page::Scores(scores) => {
+            let key = scores.board.key();
+            draw_scores(p, scores, save.previous.get(key), save.legacy.get(key));
+        }
     });
-    commands.entity(*footer).despawn_children().with_children(|p| {
-        let label = if shown.settings.sound { "Sound is on" } else { "Sound is off" };
-        button(p, label, Action::ToggleSound, Style::Quiet);
-        button(p, "About", Action::About(true), Style::Quiet);
-        button(p, "Solved cube", Action::Reset, Style::Quiet);
-    });
-    *last = Some(shown);
+    last.page = Some(page);
 }
 
-fn draw_notice(parent: &mut ChildSpawnerCommands, shown: &Shown) {
-    use crate::save::{Problem, Status};
-    let message = match shown.status {
+fn draw_notice(parent: &mut ChildSpawnerCommands, (status, unsaved): (Status, bool)) {
+    use crate::save::Problem;
+    let message = match status {
         Status::Ready => return,
         Status::ReadOnly(Problem::Locked) => {
             "Read-only while another copy owns the save. Close both and reopen one to save again."
@@ -256,9 +213,9 @@ fn draw_notice(parent: &mut ChildSpawnerCommands, shown: &Shown) {
         ))
         .with_children(|p| {
             text(p, message);
-            if shown.status == Status::Failed {
+            if status == Status::Failed {
                 button(p, "Retry save", Action::RetrySave, Style::Raised);
-            } else if shown.unsaved {
+            } else if unsaved {
                 note(p, "Your unsaved changes will be lost when you quit.");
             }
         });
@@ -312,13 +269,18 @@ fn note(parent: &mut ChildSpawnerCommands, text: &str) {
 
 // --- Play --------------------------------------------------------------------
 
-fn draw_play(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
+fn draw_play(
+    parent: &mut ChildSpawnerCommands,
+    shown: &Play,
+    instructions: &Instructions,
+    board: Option<&Scores>,
+) {
     if let Some(coach) = &shown.coach {
-        draw_coach(parent, coach);
+        draw_coach(parent, coach, instructions);
     } else {
         match &shown.activity {
-            Activity::Done(outcome) => draw_outcome(parent, outcome, shown.setup, save),
-            Activity::Computer => draw_solution(parent, shown),
+            Activity::Done(outcome) => draw_outcome(parent, outcome, shown.setup, board),
+            Activity::Computer => draw_solution(parent, shown, instructions),
             _ => {}
         }
     }
@@ -352,7 +314,7 @@ fn draw_play(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
         let hint = shown.can_hint;
         button_if(p, "Hint", Action::Hint, Style::Normal, hint);
         button_if(p, "Undo", Action::Undo, Style::Normal, shown.can_undo);
-        let (label, style) = if shown.settings.inspection {
+        let (label, style) = if shown.inspection {
             ("Inspection on", Style::Selected)
         } else {
             ("Inspection off", Style::Normal)
@@ -366,7 +328,7 @@ fn draw_play(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
         button_if(p, "Short solution", Action::Solve(Method::Shortest), Style::Normal, enabled);
         button_if(p, "Layer by layer", Action::Solve(Method::LayerByLayer), Style::Normal, enabled);
     });
-    draw_speed(parent, shown.settings.speed);
+    draw_speed(parent, shown.speed);
 }
 
 fn draw_speed(parent: &mut ChildSpawnerCommands, current: Speed) {
@@ -434,7 +396,12 @@ fn draw_pattern(
         });
 }
 
-fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Setup, save: &Save) {
+fn draw_outcome(
+    parent: &mut ChildSpawnerCommands,
+    outcome: &Outcome,
+    setup: Setup,
+    board: Option<&Scores>,
+) {
     card(parent, |p| {
         let headline = match (outcome.solver, outcome.place) {
             (Solver::Human, Some(1)) => "New best time!",
@@ -448,7 +415,6 @@ fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Set
             outcome.moves
         );
         text(p, &result);
-        let board = setup.board().and_then(|id| save.board(id.key()));
         if let Some(times) = outcome.computer {
             note(p, &format!("{} · {}", pace(times.speed), breakdown(times)));
             if times.speed == PaceClass::Mixed && outcome.exclusion.is_none() {
@@ -458,7 +424,11 @@ fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Set
         if let Some(reason) = outcome.exclusion {
             note(p, reason);
         } else if let Some(board) = board.filter(|_| outcome.solver == Solver::Human) {
-            draw_averages(p, board);
+            draw_averages(
+                p,
+                board.human().first().map(|e| e.elapsed),
+                [board.average_of(5), board.average_of(12)],
+            );
         }
         if let Some(best) = board.and_then(|b| b.human().first())
             && outcome.solver != Solver::Human
@@ -475,16 +445,18 @@ fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Set
     });
 }
 
-fn draw_averages(parent: &mut ChildSpawnerCommands, board: &Scores) {
+fn draw_averages(
+    parent: &mut ChildSpawnerCommands,
+    best: Option<std::time::Duration>,
+    averages: [Option<std::time::Duration>; 2],
+) {
     let time = |t: Option<std::time::Duration>| t.map_or("not yet".to_owned(), format_elapsed);
     parent
         .spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() })
         .with_children(|p| {
-            for (label, value) in [
-                ("Best", board.human().first().map(|e| e.elapsed)),
-                ("Average of 5", board.average_of(5)),
-                ("Average of 12", board.average_of(12)),
-            ] {
+            for (label, value) in
+                [("Best", best), ("Average of 5", averages[0]), ("Average of 12", averages[1])]
+            {
                 p.spawn(Node { flex_direction: FlexDirection::Column, ..default() }).with_children(
                     |p| {
                         note(p, label);
@@ -495,16 +467,13 @@ fn draw_averages(parent: &mut ChildSpawnerCommands, board: &Scores) {
         });
 }
 
-fn draw_solution(parent: &mut ChildSpawnerCommands, shown: &Shown) {
+fn draw_solution(parent: &mut ChildSpawnerCommands, shown: &Play, instructions: &Instructions) {
     card(parent, |p| {
-        match &shown.explanation {
-            Some((heading, explanation)) => {
-                p.spawn((Text::new(heading), theme::heading()));
-                text(p, explanation);
-            }
-            None => {
-                title(p, "The computer is solving");
-            }
+        if instructions.text.is_empty() {
+            title(p, "The computer is solving");
+        } else {
+            p.spawn((Text::new(&instructions.heading), theme::heading()));
+            text(p, &instructions.text);
         }
         if let Some((turns, micros)) = shown.solution {
             let thinking = if micros < 1000 {
@@ -521,13 +490,17 @@ fn draw_solution(parent: &mut ChildSpawnerCommands, shown: &Shown) {
 
 // --- Coach -------------------------------------------------------------------
 
-fn draw_coach(parent: &mut ChildSpawnerCommands, coach: &CoachCard) {
+fn draw_coach(parent: &mut ChildSpawnerCommands, coach: &CoachCard, instructions: &Instructions) {
     if let Some(finished) = coach.finished {
         return draw_coach_finished(parent, finished);
     }
     card(parent, |p| {
-        if let Some(praise) = &coach.praise {
-            p.spawn((Text::new(praise), theme::font(15.0, 700), TextColor(theme::GOOD)));
+        if !instructions.heading.is_empty() {
+            p.spawn((
+                Text::new(&instructions.heading),
+                theme::font(15.0, 700),
+                TextColor(theme::GOOD),
+            ));
         }
         let name = match (coach.mode, coach.stage) {
             (Mode::Lesson { chapter, .. }, _) => chapter.title().to_owned(),
@@ -535,7 +508,7 @@ fn draw_coach(parent: &mut ChildSpawnerCommands, coach: &CoachCard) {
             _ => String::new(),
         };
         p.spawn((Text::new(name), theme::heading()));
-        text(p, &coach.text);
+        text(p, &instructions.text);
         if let Some(turn) = coach.take_back {
             p.spawn((
                 Text::new(format!(
@@ -598,11 +571,11 @@ fn draw_coach_finished(parent: &mut ChildSpawnerCommands, finished: Finished) {
 
 // --- Tutorial ----------------------------------------------------------------
 
-fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
-    let coaching = shown.coach.as_ref().filter(|c| c.mode != Mode::Hint);
+fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Tutorial, instructions: &Instructions) {
+    let coaching = shown.coach.as_ref();
     if let Some(coach) = coaching {
-        draw_coach(parent, coach);
-    } else if shown.activity == Activity::Busy {
+        draw_coach(parent, coach, instructions);
+    } else if shown.busy {
         card(parent, |p| {
             text(p, "Mixing up a cube for you.");
         });
@@ -613,22 +586,17 @@ fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
             "Ten short chapters, from the first turn to a solved cube. The coach watches your \
              turns, lights up the pieces you need and tells you when something went wrong.",
         );
-        let next = shown.progress.next_chapter();
+        let next = shown.next;
         let chapter = next.unwrap_or(ChapterId::for_stage(Stage::WhiteCross));
         let label = match next {
             None => "Solve another cube with the coach".to_owned(),
-            Some(id)
-                if matches!(
-                    shown.progress.status(Unit::Chapter(id)),
-                    Achievement::Task { .. } | Achievement::Started
-                ) =>
-            {
+            Some(id) if shown.badge(Unit::Chapter(id)) == Badge::Started => {
                 format!("Continue: {}", id.title())
             }
             Some(_)
-                if ChapterId::ALL.into_iter().all(|id| {
-                    shown.progress.status(Unit::Chapter(id)) == Achievement::Available
-                }) =>
+                if ChapterId::ALL
+                    .into_iter()
+                    .all(|id| shown.badge(Unit::Chapter(id)) == Badge::Available) =>
             {
                 "Start".to_owned()
             }
@@ -689,7 +657,7 @@ fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
                         let (label, color) = if selected && working {
                             ("Now", theme::ACCENT)
                         } else {
-                            achievement_label(shown.progress.status(unit))
+                            achievement_label(shown.badge(unit))
                         };
                         line.spawn((
                             Text::new(label),
@@ -707,19 +675,19 @@ fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
     list(parent, true);
 }
 
-fn achievement_label(result: Achievement) -> (&'static str, Color) {
+fn achievement_label(result: Badge) -> (&'static str, Color) {
     match result {
-        Achievement::Available => ("", theme::MUTED),
-        Achievement::Task { .. } | Achievement::Started => ("Started", theme::MUTED),
-        Achievement::Assisted => ("With help", theme::ACCENT),
-        Achievement::Independent => ("Independent", theme::GOOD),
+        Badge::Available => ("", theme::MUTED),
+        Badge::Started => ("Started", theme::MUTED),
+        Badge::Assisted => ("With help", theme::ACCENT),
+        Badge::Independent => ("Independent", theme::GOOD),
     }
 }
 
 // --- Learn -------------------------------------------------------------------
 
-fn draw_learn(parent: &mut ChildSpawnerCommands, shown: &Shown) {
-    let Some(id) = shown.screen.topic else {
+fn draw_learn(parent: &mut ChildSpawnerCommands, shown: &Learn) {
+    let Some(id) = shown.topic else {
         title(parent, "Learn");
         text(
             parent,
@@ -769,7 +737,7 @@ fn draw_learn(parent: &mut ChildSpawnerCommands, shown: &Shown) {
                     ("Edges", Pieces::Edges),
                     ("Corners", Pieces::Corners),
                 ] {
-                    let on = shown.screen.pieces == Some(pieces);
+                    let on = shown.pieces == Some(pieces);
                     let style = if on { Style::Selected } else { Style::Normal };
                     button(p, label, Action::Pieces(pieces), style);
                 }
@@ -779,8 +747,8 @@ fn draw_learn(parent: &mut ChildSpawnerCommands, shown: &Shown) {
                 draw_demo(parent, name, sequence, text, topic.yellow_up);
             }
             Block::Practice(stage) => {
-                let result = shown.progress.status(Unit::Practice(*stage));
-                if result != Achievement::Available {
+                let result = shown.practice[stage.number() - 1];
+                if result != Badge::Available {
                     note(parent, &format!("Practice · {}", achievement_label(result).0));
                 }
                 let practice = Setup::Practice { stage: *stage, only: true };
@@ -789,10 +757,9 @@ fn draw_learn(parent: &mut ChildSpawnerCommands, shown: &Shown) {
             Block::Keys(keys) => draw_keys(parent, keys),
         }
     }
-    let demos = topic.blocks.iter().any(|b| matches!(b, Block::Demo { .. }));
-    if demos {
+    if let Some(speed) = shown.speed {
         note(parent, "Speed of the demonstrations:");
-        draw_speed(parent, shown.settings.speed);
+        draw_speed(parent, speed);
     }
 }
 
@@ -857,23 +824,23 @@ fn draw_keys(parent: &mut ChildSpawnerCommands, keys: &[(&str, &str)]) {
 
 // --- Scores ------------------------------------------------------------------
 
-fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
-    let current = shown.screen.board.key();
+fn draw_scores(
+    parent: &mut ChildSpawnerCommands,
+    shown: &ScorePage,
+    previous: Option<&Board>,
+    imported: Option<&Board>,
+) {
+    let current = shown.board.key();
     title(parent, "High scores");
     parent
         .spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(6), row_gap: px(6), ..default() })
         .with_children(|p| {
-            let patterns = patterns::PATTERNS.iter().map(|p| (p.id, p.name));
+            let patterns = patterns::PATTERNS
+                .iter()
+                .zip(shown.patterns)
+                .filter(|(_, visible)| *visible)
+                .map(|(p, _)| (p.id, p.name));
             for (id, name) in std::iter::once(("random", "Random cube")).chain(patterns) {
-                // Only what has results, so that the list stays short.
-                if id != "random"
-                    && id != current
-                    && save.board(id).is_none()
-                    && !save.legacy.contains_key(id)
-                    && !save.previous.contains_key(id)
-                {
-                    continue;
-                }
                 let style = if id == current { Style::Selected } else { Style::Normal };
                 p.spawn((
                     button_base(
@@ -891,27 +858,25 @@ fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
             }
         });
 
-    let empty = Scores::default();
-    let board = save.board(current).unwrap_or(&empty);
     heading(parent, "You · Verified");
-    if board.human().is_empty() {
+    if shown.human.is_empty() {
         text(parent, "No verified times yet. Set up this cube and solve it without help.");
         let setup = patterns::by_id(current).map_or(Setup::Random, Setup::Pattern);
         button(parent, "Set it up", Action::Setup(setup), Style::Primary);
     } else {
-        card(parent, |p| draw_averages(p, board));
+        card(parent, |p| draw_averages(p, shown.human.first().map(|e| e.elapsed), shown.averages));
         draw_rows(
             parent,
-            board
-                .human()
+            shown
+                .human
                 .iter()
                 .map(|score| (format_elapsed(score.elapsed), score.moves, format_date(score.at))),
         );
     }
-    if !board.computer().is_empty() {
+    if !shown.computer.is_empty() {
         heading(parent, "Computer · Verified");
     }
-    for runs in board.computer().chunk_by(|a, b| a.group() == b.group()) {
+    for runs in shown.computer.chunk_by(|a, b| a.group() == b.group()) {
         let (method, speed) = runs[0].group();
         let method = match method {
             Method::Shortest => "Short solution",
@@ -939,8 +904,6 @@ fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
             });
         }
     }
-    let previous = save.previous.get(current);
-    let imported = save.legacy.get(current);
     if previous.is_some() || imported.is_some() {
         heading(parent, "Earlier scores");
         note(parent, "These results stay separate from verified rankings and averages.");
@@ -1025,7 +988,8 @@ fn draw_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::save::{Problem, Status};
+    use crate::save::Problem;
+    use gameplay::Progress;
 
     fn panel_app() -> App {
         let mut app = App::new();
@@ -1038,6 +1002,120 @@ mod tests {
             .add_systems(Startup, spawn)
             .add_systems(Update, rebuild);
         app
+    }
+
+    fn first_child<T: Component>(world: &mut World) -> Entity {
+        world.query_filtered::<&Children, With<T>>().single(world).unwrap()[0]
+    }
+
+    #[test]
+    fn panel_replacements_are_local_and_ready_in_the_same_frame() {
+        use super::super::about::{self, Dialog, Facts};
+        use crate::lessons::TopicId;
+        let mut app = panel_app();
+        app.init_resource::<Facts>().add_systems(Update, about::toggle);
+        app.world_mut().resource_mut::<Save>().status = Status::Recovered;
+        let frame = |app: &mut App| {
+            app.update();
+            let world = app.world_mut();
+            let about = world.resource::<Screen>().about;
+            assert_eq!(world.query::<&Dialog>().iter(world).count(), usize::from(about));
+            [
+                first_child::<Tabs>(world),
+                first_child::<Notice>(world),
+                first_child::<Content>(world),
+                first_child::<Footer>(world),
+            ]
+        };
+        let mut previous = frame(&mut app);
+        let mut replacements = [0; 4];
+        let mut step = |change: fn(&mut World)| {
+            change(app.world_mut());
+            let next = frame(&mut app);
+            for i in 0..4 {
+                replacements[i] += usize::from(previous[i] != next[i]);
+            }
+            previous = next;
+        };
+        step(|w| w.resource_mut::<Screen>().about = true);
+        step(|w| w.resource_mut::<Screen>().copied = Some(true));
+        step(|w| w.resource_mut::<Screen>().about = false);
+        step(|w| w.resource_mut::<Save>().settings.sound = false);
+        step(|w| w.resource_mut::<Save>().status = Status::Restored);
+        step(|w| w.resource_mut::<Save>().settings.inspection = true);
+        step(|w| w.resource_mut::<Screen>().tab = Tab::Learn);
+        step(|w| w.resource_mut::<Screen>().topic = Some(TopicId::Pieces));
+        step(|w| w.resource_mut::<Screen>().pieces = Some(Pieces::Edges));
+        step(|w| w.resource_mut::<Save>().settings.speed = Speed::Slow);
+        step(|w| w.resource_mut::<Coach>().start_hint());
+        assert_eq!(replacements, [1, 1, 4, 1], "tabs, notice, body, footer");
+    }
+
+    #[test]
+    fn new_page_exists_before_ui_preparation_stacking_and_visibility() {
+        use bevy::camera::visibility::VisibilitySystems;
+        use bevy::input::mouse::MouseWheel;
+        use bevy::picking::hover::HoverMap;
+        use bevy::ui::UiSystems;
+
+        // A final-frame assertion alone cannot detect an empty or stale page
+        // during one of Bevy's three independent presentation stages.
+        fn check(screen: Res<Screen>, page: Query<&Children, With<Content>>, labels: Query<&Text>) {
+            let first = page.single().unwrap()[0];
+            let expected = match screen.tab {
+                Tab::Play => "Set up a cube",
+                Tab::Learn => "Learn",
+                Tab::Tutorial => "Your first solve",
+                Tab::Scores => "High scores",
+            };
+            assert_eq!(labels.get(first).unwrap().0, expected);
+        }
+
+        let mut app = App::new();
+        app.init_resource::<Screen>()
+            .init_resource::<Game>()
+            .init_resource::<Coach>()
+            .init_resource::<Playback>()
+            .init_resource::<Puzzle>()
+            .init_resource::<Save>()
+            .init_resource::<crate::view::View>()
+            .init_resource::<Assets<Font>>()
+            .init_resource::<HoverMap>()
+            .add_message::<MouseWheel>()
+            .add_plugins(crate::ui::UiPlugin)
+            .add_systems(
+                PostUpdate,
+                (
+                    check.in_set(UiSystems::Prepare),
+                    check.in_set(UiSystems::Stack),
+                    check.in_set(VisibilitySystems::VisibilityPropagate),
+                ),
+            );
+        app.world_mut().spawn(Window::default());
+        for (tab, _) in Tab::ALL {
+            app.world_mut().resource_mut::<Screen>().tab = tab;
+            app.update();
+        }
+    }
+
+    #[test]
+    fn the_visible_score_board_refreshes_on_a_new_result() {
+        let mut app = panel_app();
+        app.world_mut().resource_mut::<Screen>().tab = Tab::Scores;
+        app.update();
+        let result = gameplay::Completion {
+            board: Some(gameplay::BoardId::RANDOM),
+            method: None,
+            elapsed: std::time::Duration::from_secs(31),
+            moves: 13,
+        };
+        // Isolate a data-only change from a new notice or game phase.
+        app.world_mut().resource_mut::<Save>().unsaved = true;
+        app.update();
+        app.world_mut().resource_mut::<Save>().record_completion(result, None, 1);
+        app.update();
+        let world = app.world_mut();
+        assert!(world.query::<&Text>().iter(world).any(|t| t.0 == "31.00"));
     }
 
     #[test]
