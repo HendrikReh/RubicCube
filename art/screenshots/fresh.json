@@ -1,1 +1,16 @@
-{"settings": {"sound": true, "inspection": false, "speed": "Normal"}, "chapters": 0, "boards": {}}
+{
+ "version": 2,
+ "settings": {
+  "sound": true,
+  "inspection": false,
+  "speed": "Normal"
+ },
+ "tutorial": {
+  "visible_prefix": 0,
+  "legacy_prefix": 0
+ },
+ "scores": {
+  "current": {},
+  "legacy": {}
+ }
+}

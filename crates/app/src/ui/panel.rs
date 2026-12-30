@@ -23,6 +23,9 @@ pub struct Tabs;
 pub struct Content;
 
 #[derive(Component)]
+pub struct Notice;
+
+#[derive(Component)]
 pub struct Footer;
 
 pub fn spawn(mut commands: Commands) {
@@ -48,6 +51,7 @@ pub fn spawn(mut commands: Commands) {
                 },
                 BorderColor::all(theme::LINE),
             ),
+            (Notice, Node { flex_shrink: 0.0, ..default() }),
             (
                 Content,
                 Node {
@@ -83,6 +87,9 @@ pub struct Shown {
     screen: Screen,
     settings: Settings,
     chapters: usize,
+    legacy_chapters: usize,
+    status: crate::save::Status,
+    unsaved: bool,
     setup: Setup,
     activity: Activity,
     can_undo: bool,
@@ -126,6 +133,7 @@ pub fn rebuild(
         Res<Save>,
     ),
     tabs: Single<Entity, With<Tabs>>,
+    notice: Single<Entity, With<Notice>>,
     content: Single<(Entity, &mut ScrollPosition), With<Content>>,
     footer: Single<Entity, With<Footer>>,
     mut last: Local<Option<Shown>>,
@@ -145,6 +153,9 @@ pub fn rebuild(
         screen: screen.clone(),
         settings: save.settings.clone(),
         chapters: save.chapters,
+        legacy_chapters: save.legacy_chapters,
+        status: save.status,
+        unsaved: save.unsaved,
         setup: game.setup,
         activity,
         can_undo: game.can_undo(&puzzle),
@@ -179,6 +190,7 @@ pub fn rebuild(
         scroll.y = 0.0;
     }
 
+    commands.entity(*notice).despawn_children().with_children(|p| draw_notice(p, &shown));
     commands.entity(*tabs).despawn_children().with_children(|p| draw_tabs(p, shown.screen.tab));
     commands.entity(content).despawn_children().with_children(|p| match shown.screen.tab {
         Tab::Play => draw_play(p, &shown, &save),
@@ -193,6 +205,52 @@ pub fn rebuild(
         button(p, "Solved cube", Action::Reset, Style::Quiet);
     });
     *last = Some(shown);
+}
+
+fn draw_notice(parent: &mut ChildSpawnerCommands, shown: &Shown) {
+    use crate::save::{Problem, Status};
+    let message = match shown.status {
+        Status::Ready => return,
+        Status::ReadOnly(Problem::Locked) => {
+            "Read-only while another copy owns the save. Close both and reopen one to save again."
+        }
+        Status::ReadOnly(Problem::Unsupported) => {
+            "Read-only. This save needs a different version of RubicCube. Open it with a compatible version."
+        }
+        Status::ReadOnly(Problem::Recovery) => {
+            "Read-only. The damaged save could not be moved safely. Copy the save folder before restoring a backup."
+        }
+        Status::ReadOnly(Problem::Changed) => {
+            "Read-only. Your save changed elsewhere. Check the other copy before reopening."
+        }
+        Status::ReadOnly(_) => "Read-only. Check access to the save folder and reopen the app.",
+        Status::Recovered => {
+            "Your damaged save was kept separately. No usable backup was found. New scores start here."
+        }
+        Status::Restored => "Loaded a backup of your save. Check your scores before continuing.",
+        Status::Failed => {
+            "Changes are unsaved. Check free space and folder permissions, then retry before quitting."
+        }
+    };
+    parent
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(6),
+                padding: UiRect::axes(px(16), px(10)),
+                width: percent(100),
+                ..default()
+            },
+            BackgroundColor(theme::CARD),
+        ))
+        .with_children(|p| {
+            text(p, message);
+            if shown.status == Status::Failed {
+                button(p, "Retry save", Action::RetrySave, Style::Raised);
+            } else if shown.unsaved {
+                note(p, "Your unsaved changes will be lost when you quit.");
+            }
+        });
 }
 
 fn draw_tabs(parent: &mut ChildSpawnerCommands, current: Tab) {
@@ -557,6 +615,15 @@ fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
     });
     let working = coaching.is_some_and(|coach| coach.finished.is_none());
     heading(parent, "Chapters");
+    if shown.legacy_chapters > 0 {
+        note(
+            parent,
+            &format!(
+                "Earlier versions marked chapters through {} as finished. They did not track independent completion.",
+                shown.legacy_chapters
+            ),
+        );
+    }
     parent
         .spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() })
         .with_children(|list| {
@@ -743,7 +810,11 @@ fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
             let patterns = patterns::PATTERNS.iter().map(|p| (p.id, p.name));
             for (id, name) in std::iter::once(("random", "Random cube")).chain(patterns) {
                 // Only what has results, so that the list stays short.
-                if id != "random" && id != current && save.board(id).is_none() {
+                if id != "random"
+                    && id != current
+                    && save.board(id).is_none()
+                    && !save.legacy.contains_key(id)
+                {
                     continue;
                 }
                 let style = if id == current { Style::Selected } else { Style::Normal };
@@ -775,6 +846,22 @@ fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
         heading(parent, "Computer");
         draw_table(parent, &board.computer);
     }
+    if let Some(legacy) = save.legacy.get(current) {
+        heading(parent, "Earlier scores");
+        note(
+            parent,
+            "These results came from an older version. They stay separate from your new times and averages.",
+        );
+        if !legacy.human.is_empty() {
+            heading(parent, "You");
+            card(parent, |p| draw_averages(p, legacy));
+            draw_table(parent, &legacy.human);
+        }
+        if !legacy.computer.is_empty() {
+            heading(parent, "Computer");
+            draw_table(parent, &legacy.computer);
+        }
+    }
 }
 
 fn draw_table(parent: &mut ChildSpawnerCommands, entries: &[Entry]) {
@@ -804,4 +891,38 @@ fn draw_table(parent: &mut ChildSpawnerCommands, entries: &[Entry]) {
                 });
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::save::{Problem, Status};
+
+    #[test]
+    fn save_notice_is_visible_and_only_failed_writes_can_retry() {
+        let mut app = App::new();
+        app.init_resource::<Screen>()
+            .init_resource::<Game>()
+            .init_resource::<Coach>()
+            .init_resource::<Playback>()
+            .init_resource::<Puzzle>()
+            .init_resource::<Save>()
+            .add_systems(Startup, spawn)
+            .add_systems(Update, rebuild);
+        for (status, fragment, retry) in [
+            (Status::ReadOnly(Problem::Locked), "another copy", false),
+            (Status::ReadOnly(Problem::Unsupported), "version", false),
+            (Status::Restored, "backup", false),
+            (Status::Recovered, "damaged", false),
+            (Status::Failed, "unsaved", true),
+            (Status::Ready, "", false),
+        ] {
+            app.world_mut().resource_mut::<Save>().status = status;
+            app.update();
+            let world = app.world_mut();
+            let labels: Vec<_> = world.query::<&Text>().iter(world).map(|t| t.0.as_str()).collect();
+            assert!(labels.iter().any(|label| label.contains(fragment)), "{status:?}");
+            assert_eq!(labels.contains(&"Retry save"), retry);
+        }
+    }
 }

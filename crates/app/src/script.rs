@@ -1,21 +1,27 @@
 //! Drives the app from a text file, with the same events a mouse and keyboard
 //! send, and takes screenshots. Only built with `--features script`:
 //!
-//!     RUBIC_SCRIPT=steps.txt RUBIC_SAVE=/tmp/save.json cargo run --features script
+//! ```sh
+//! RUBIC_SCRIPT=steps.txt cargo run --features script
+//! ```
+//!
+//! Saves stay in memory unless RUBIC_SAVE names a disposable fixture file.
 //!
 //! One command per line; positions are logical pixels in the window:
 //!
-//!     wait 1.5            until idle [seconds]
-//!     sleep 5             (waits, but lets the app save power meanwhile)
-//!     click x y           drag x1 y1 x2 y2 [seconds]
-//!     scroll x y amount   type RUr      (capital letters hold Shift)
-//!     key Space           press "label" (the button with that text)
-//!     size 960 640        shot file.png
-//!     film folder 30      cut           (a picture of every frame, and the end of that)
-//!     solve [seconds]     turns seconds R U2 F'       (as if by hand, at that pace)
-//!     obey [count]        disobey       (what the coach asks for, or a wrong turn)
-//!     log                 quit
-//!     terminate           (what Cmd-Q does)
+//! ```text
+//! wait 1.5            until idle [seconds]
+//! sleep 5             (waits, but lets the app save power meanwhile)
+//! click x y           drag x1 y1 x2 y2 [seconds]
+//! scroll x y amount   type RUr      (capital letters hold Shift)
+//! key Space           press "label" (the button with that text)
+//! size 960 640        shot file.png
+//! film folder 30      cut           (a picture of every frame, and the end of that)
+//! solve [seconds]     turns seconds R U2 F'       (as if by hand, at that pace)
+//! obey [count]        disobey       (what the coach asks for, or a wrong turn)
+//! log                 quit
+//! terminate           (what Cmd-Q does)
+//! ```
 
 use crate::coach::Coach;
 use crate::game::{Game, Jobs};
@@ -32,12 +38,53 @@ use bevy::ui_widgets::Button;
 use bevy::window::{CursorMoved, CursorOptions, PrimaryWindow, WindowEvent, WindowLevel};
 use bevy::winit::{UpdateMode, WinitSettings};
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub fn save_file() -> Option<Save> {
-    let path = std::env::var_os("RUBIC_SAVE")?;
-    Some(Save::load_from(path.as_ref()))
+pub fn save_file() -> Save {
+    let Some(path) = std::env::var_os("RUBIC_SAVE") else { return Save::default() };
+    let Some(path) = fixture_path(path.as_ref()) else {
+        eprintln!("Cannot use RUBIC_SAVE safely. Script changes will stay in memory.");
+        return Save::default();
+    };
+    Save::load_from(&path)
+}
+
+/// Protect the whole save folder, including backups and the writer lock.
+/// Check both the requested directory and the destination of directory links.
+fn fixture_path(path: &Path) -> Option<PathBuf> {
+    let path = std::path::absolute(path).ok()?;
+    let folder = path.parent()?;
+    // Default macOS volumes are case-insensitive.
+    let protected = |dir: &Path| {
+        let suffix = format!("/{}", crate::save::FOLDER).to_ascii_lowercase();
+        dir.ancestors()
+            .any(|ancestor| ancestor.to_string_lossy().to_ascii_lowercase().ends_with(&suffix))
+    };
+    if protected(folder) {
+        return None;
+    }
+    let folder = folder.canonicalize().ok()?;
+    if protected(&folder) {
+        return None;
+    }
+    // A user can move Application Support to another volume and leave a
+    // directory link behind. Compare directories before opening any save.
+    let personal = std::env::home_dir()?.join(crate::save::FOLDER);
+    match personal.canonicalize() {
+        Ok(actual) if folder.starts_with(&actual) => return None,
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return None,
+        _ => {}
+    }
+    let file = folder.join(path.file_name()?);
+    match file.symlink_metadata() {
+        #[cfg(unix)]
+        Ok(meta) if std::os::unix::fs::MetadataExt::nlink(&meta) != 1 => return None,
+        Ok(meta) if meta.is_file() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
+    }
+    Some(file)
 }
 
 /// A window that macOS keeps drawing without being in anyone's way: on top, in

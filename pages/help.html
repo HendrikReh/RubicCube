@@ -53,12 +53,23 @@
     <h2>I hear nothing</h2>
     <p>Check whether the button at the bottom left of the panel says “Sound is on”, and whether the Mac itself is muted.</p>
 
-    <h2>My old scores have disappeared</h2>
-    <p>Quit the app. In the Finder choose Go, Go to Folder and enter <code>~/Library/Application Support/RubicCube</code>. If RubicCube found damaged data, it keeps the file as <code>save.unreadable.json</code> and starts a fresh list.</p>
-    <p>If RubicCube cannot read the file or move it aside, it leaves your files alone and stops saving for that session. Copy the folder somewhere safe before restoring <code>save.json</code> from a backup. If you have an earlier <code>save.unreadable.json</code>, move it somewhere safe too before reopening the app.</p>
+    <h2>Why is the app read-only?</h2>
+    <p>Only one copy of RubicCube can save at a time. A second copy can show your scores, but changes there last only until you quit. Close both copies and reopen one to save again. If the message mentions a different save version, open the file with a compatible version of RubicCube.</p>
+    <p>If the app cannot read the save or safely keep a damaged file, it leaves the original in place. Check folder permissions and make a copy of the whole folder before trying to restore it.</p>
+
+    <h2>What should I do about unsaved changes?</h2>
+    <p>Keep this window open. Check free disk space and whether you can write to the save folder, then press “Retry save”. This saves your pending changes together. If the file changed elsewhere, the app leaves that copy alone and stops saving for the session.</p>
+
+    <h2>Where are my old scores?</h2>
+    <p>Choose the starting position in Scores and scroll to “Earlier scores”. Times from older versions stay separate from new rankings and averages.</p>
+    <p>If the save was damaged, RubicCube keeps it with a name beginning <code>save.json.unreadable-</code> and loads the newest usable backup. If there is none, it starts a fresh list.</p>
+
+    <h2>How do I restore a backup?</h2>
+    <p>Quit all copies. In the Finder choose Go, Go to Folder and enter <code>~/Library/Application Support/RubicCube</code>. Copy the whole folder somewhere safe first.</p>
+    <p>Backup names start with <code>save.json.backup-</code>. The largest number is the newest. Move the current <code>save.json</code> somewhere safe if it exists. Duplicate the backup you want, name the duplicate <code>save.json</code> and reopen RubicCube.</p>
 
     <h2>I want to start again with empty scores</h2>
-    <p>Quit the app. In the Finder choose Go, Go to Folder, enter <code>~/Library/Application Support/RubicCube</code> and move <code>save.json</code> to the Trash. This also resets the settings and the finished chapters.</p>
+    <p>Quit all copies and move the entire RubicCube folder out of Application Support. This resets settings and finished chapters too. If you move only <code>save.json</code>, the app can restore a backup.</p>
 
     <h2>Can I enter the colours of my own cube?</h2>
     <p>No. But it works the other way round: do the turns at the top left on a real, solved cube, held with green in front and white on top. Then both cubes are in the same position.</p>

@@ -201,9 +201,11 @@
         <p>The button at the bottom left of the panel turns the sound off and on. “About” shows the version, the licence and where your data is.</p>
         <p>Found a problem? Press “Copy for a Bug Report” there and paste the text into <a href="https://github.com/HendrikReh/RubicCube/issues">your report</a>. It contains the version, your macOS and your Mac’s chip, and nothing about you.</p>
         <figure><a class="shot" href="assets/about.webp"><img src="assets/about.webp" alt="The About dialog with the version, six facts marked with the colours of the cube, the licence and two buttons: Close and Copy for a Bug Report" width="1280" height="820" loading="lazy"></a><figcaption>Click beside the dialog or press Esc to close it, too.</figcaption></figure>
-        <p>Scores, settings and finished chapters are kept in one file on your Mac:</p>
+        <p>You can find scores, settings and tutorial progress in this file on your Mac.</p>
         <p><code>~/Library/Application Support/RubicCube/save.json</code></p>
-        <p>The app does not use the internet, so nothing leaves your Mac.</p>
+        <p>Earlier versions tracked progress by the last chapter reached. Those chapter marks stay visible. In Scores, “Earlier scores” keeps imported results separate from new times and averages.</p>
+        <p>Only one copy can save. In a read-only window, changes last until you quit. If saving fails, keep the window open, check free space and folder permissions, then press “Retry save”.</p>
+        <p>The app keeps up to two previous saves. If the current one is missing or damaged, it tries the newest usable backup. See <a href="help.html">Help</a> for recovery instructions. Your data stays on your Mac.</p>
       </section>
 
       <section id="keys" aria-labelledby="keys-title">

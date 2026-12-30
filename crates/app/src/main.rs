@@ -21,10 +21,23 @@ use bevy::window::{PresentMode, RawHandleWrapper, WindowResolution};
 use bevy::winit::{UpdateMode, WinitSettings};
 use std::time::Duration;
 
-fn main() -> AppExit {
-    let save = save::Save::load();
+#[cfg(test)]
+mod startup_tests;
+
+fn startup_save() -> save::Save {
+    // Loading may recover a damaged file. Choose the destination before any load.
     #[cfg(feature = "script")]
-    let save = script::save_file().unwrap_or(save);
+    {
+        script::save_file()
+    }
+    #[cfg(not(feature = "script"))]
+    {
+        save::Save::load()
+    }
+}
+
+fn main() -> AppExit {
+    let save = startup_save();
 
     let window = Window {
         title: "RubicCube".into(),

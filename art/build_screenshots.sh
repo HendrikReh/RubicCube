@@ -14,16 +14,21 @@ root=$PWD
 steps=$root/art/screenshots
 out=$root/pages/assets
 raw=${RAW:-$(mktemp -d)}
+mkdir -p "$raw"
+raw=${raw:A}
 
 # run STEPS SCORES: lets the app follow the steps in the raw folder.
 run() {
     echo "Taking pictures: $1"
     # A lone ~ moves the pointer off the buttons, so that none is highlighted.
     sed 's/^~$/scroll 60 780 0\nwait 0.4/' "$steps/$1.txt" > "$raw/$1.steps"
-    cp "$steps/$2.json" "$raw/$1.json"
+    # Keep each run's save and any backups separate when RAW is reused.
+    local fixture
+    fixture=$(mktemp -d "$raw/$1-save.XXXXXXXX")
+    cp -f "$steps/$2.json" "$fixture/save.json"
     (
         cd "$raw"
-        RUBIC_SCRIPT=$1.steps RUBIC_SAVE=$raw/$1.json "$root/target/release/rubiccube"
+        RUBIC_SCRIPT="$1.steps" RUBIC_SAVE="$fixture/save.json" "$root/target/release/rubiccube"
     )
 }
 

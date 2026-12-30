@@ -51,6 +51,7 @@ pub enum Action {
     Forward,
     Back,
     Speed(Speed),
+    RetrySave,
     ToggleSound,
     ToggleInspection,
     Topic(Option<usize>),
@@ -279,6 +280,7 @@ pub fn perform(
                 pace.computer = speed.seconds_per_turn();
                 save.store();
             }
+            Action::RetrySave => save.retry(),
             Action::ToggleSound => {
                 save.settings.sound = !save.settings.sound;
                 save.store();

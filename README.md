@@ -68,7 +68,9 @@ Report” puts the version, your macOS and your Mac's chip on the clipboard.
 Version, copyright and licence note come from `Cargo.toml`.
 
 Scores and settings are in
-`~/Library/Application Support/RubicCube/save.json`.
+`~/Library/Application Support/RubicCube/save.json`. One copy of the app can
+save at a time. See [Saving and recovery](docs/persistence.md) for backups,
+schema 2 and how older scores and tutorial progress are imported.
 
 ## Under the hood
 

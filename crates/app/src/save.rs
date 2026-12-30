@@ -1,10 +1,13 @@
 //! High scores, settings and tutorial progress, kept in
 //! `~/Library/Application Support/RubicCube/save.json`.
 
+mod codec;
+mod storage;
+
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// In the user's home folder.
@@ -24,6 +27,7 @@ pub enum Solver {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Entry {
     pub seconds: f32,
     pub moves: u32,
@@ -34,7 +38,7 @@ pub struct Entry {
 
 /// Results for one kind of starting position.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Board {
     /// Best first.
     pub human: Vec<Entry>,
@@ -71,7 +75,7 @@ impl Speed {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Settings {
     pub sound: bool,
     pub inspection: bool,
@@ -84,76 +88,97 @@ impl Default for Settings {
     }
 }
 
-#[derive(Resource, Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Problem {
+    Damaged,
+    Unsupported,
+    Unreadable,
+    Recovery,
+    Locked,
+    Changed,
+    Write,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Status {
+    #[default]
+    Ready,
+    ReadOnly(Problem),
+    Recovered,
+    Restored,
+    Failed,
+}
+
+#[derive(Resource, Debug, Default)]
 pub struct Save {
     pub settings: Settings,
     /// Tutorial chapters finished so far.
     pub chapters: usize,
     /// Keyed by the id of the starting position.
     pub boards: BTreeMap<String, Board>,
-    #[serde(skip)]
-    path: Option<PathBuf>,
+    /// Unversioned scores never compete with new results.
+    pub legacy: BTreeMap<String, Board>,
+    pub legacy_chapters: usize,
+    writer: Option<storage::Writer>,
+    pub status: Status,
+    pub unsaved: bool,
 }
 
 impl Save {
     /// Keeps malformed data under another name. If reading or moving the file
     /// fails, leave the save without a destination so later writes are disabled.
+    #[cfg(not(feature = "script"))]
     pub fn load() -> Save {
         match std::env::home_dir() {
             Some(home) => Save::load_from(&home.join(FOLDER).join("save.json")),
-            None => Save::default(),
+            None => Save::read_only(Problem::Unreadable),
         }
+    }
+
+    fn read_only(reason: Problem) -> Save {
+        Save { status: Status::ReadOnly(reason), ..Save::default() }
     }
 
     pub fn load_from(path: &Path) -> Save {
-        let mut save = match std::fs::read(path) {
-            Ok(bytes) => match serde_json::from_slice(&bytes) {
-                Ok(save) => save,
-                Err(error) => {
-                    let aside = path.with_extension("unreadable.json");
-                    warn!("{}: {error}; keeping it as {}", path.display(), aside.display());
-                    // A plain rename could replace an earlier recovery copy.
-                    let moved =
-                        std::fs::hard_link(path, &aside).and_then(|()| std::fs::remove_file(path));
-                    if let Err(error) = moved {
-                        error!("could not move it: {error}. Saving is disabled");
-                        return Save::default();
-                    }
-                    Save::default()
-                }
-            },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Save::default(),
-            Err(error) => {
-                error!("could not read {}: {error}. Saving is disabled", path.display());
-                return Save::default();
+        storage::open(path)
+    }
+
+    pub fn retry(&mut self) {
+        if self.status == Status::Failed {
+            self.flush();
+        }
+    }
+
+    pub fn store(&mut self) {
+        self.unsaved = true;
+        if self.writer.is_none() || self.status == Status::Failed {
+            return;
+        }
+        self.flush();
+    }
+
+    fn flush(&mut self) {
+        let encoded = codec::encode(self);
+        let Some(writer) = &mut self.writer else { return };
+        self.status = match encoded.and_then(|bytes| writer.commit(bytes)) {
+            Ok(()) => {
+                self.unsaved = false;
+                Status::Ready
+            }
+            Err(Problem::Write) => Status::Failed,
+            Err(reason) => {
+                self.writer = None;
+                Status::ReadOnly(reason)
             }
         };
-        save.path = Some(path.to_owned());
-        save
-    }
-
-    pub fn store(&self) {
-        let Some(path) = &self.path else { return };
-        if let Err(error) = self.write(path) {
-            error!("could not save to {}: {error}", path.display());
-        }
-    }
-
-    /// Writes a new file next to the old one and swaps them, so that a crash
-    /// never leaves half a file.
-    fn write(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        let new = path.with_extension("json.new");
-        std::fs::write(&new, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(&new, path)
     }
 
     /// Adds a result and returns its place on the board, counted from 1, if it
     /// made it there.
     pub fn record(&mut self, id: &str, entry: Entry) -> Option<usize> {
+        if !codec::known(id) || !codec::valid_entry(&entry) {
+            return None;
+        }
         let board = self.boards.entry(id.to_owned()).or_default();
         let list = if entry.solver == Solver::Human {
             board.recent.push(entry.seconds);
@@ -218,10 +243,13 @@ pub fn format_date(at: u64) -> String {
 }
 
 #[cfg(test)]
+mod regression;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn entry(seconds: f32) -> Entry {
+    pub(super) fn entry(seconds: f32) -> Entry {
         Entry { seconds, moves: 50, solver: Solver::Human, at: 0 }
     }
 
@@ -258,20 +286,29 @@ mod tests {
         assert_eq!(format_time(60.0), "1:00.00");
     }
 
-    fn with_save_file(test: impl FnOnce(&Path)) {
+    pub(super) fn with_save_file(test: impl FnOnce(&Path)) {
         let folder = std::env::temp_dir().join(format!("rubiccube-test-{}", fastrand::u64(..)));
         std::fs::create_dir(&folder).unwrap();
         test(&folder.join("save.json"));
         std::fs::remove_dir_all(folder).unwrap();
     }
 
+    fn damaged_bytes(path: &Path) -> Vec<u8> {
+        let file = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .find(|f| f.file_name().to_string_lossy().starts_with("save.json.unreadable-"))
+            .unwrap();
+        std::fs::read(file.path()).unwrap()
+    }
+
     #[test]
     fn failed_recovery_preserves_the_original_on_store() {
         with_save_file(|path| {
             std::fs::write(path, b"{ damaged").unwrap();
-            std::fs::create_dir(path.with_extension("unreadable.json")).unwrap();
+            storage::FAIL.set(Some(storage::Point::Recovery));
 
-            let save = Save::load_from(path);
+            let mut save = Save::load_from(path);
             save.store();
             assert_eq!(std::fs::read(path).unwrap(), b"{ damaged");
         });
@@ -282,7 +319,7 @@ mod tests {
         with_save_file(|path| {
             // A directory gives a deterministic read error, even when running as root.
             std::fs::create_dir(path).unwrap();
-            let save = Save::load_from(path);
+            let mut save = Save::load_from(path);
             std::fs::remove_dir(path).unwrap();
             std::fs::write(path, b"{\"chapters\":3}").unwrap();
 
@@ -300,7 +337,7 @@ mod tests {
 
             Save::load_from(path).store();
             assert_eq!(std::fs::read(aside).unwrap(), b"{ first");
-            assert_eq!(std::fs::read(path).unwrap(), b"{ second");
+            assert_eq!(damaged_bytes(path), b"{ second");
         });
     }
 
@@ -314,15 +351,14 @@ mod tests {
             assert!(again.settings.inspection);
             assert_eq!(again.boards["random"].human, save.boards["random"].human);
 
+            drop(again);
+            drop(save);
             std::fs::write(path, b"{ not json").unwrap();
             let mut recovered = Save::load_from(path);
             assert!(recovered.boards.is_empty());
             recovered.record("random", entry(14.0));
             assert_eq!(Save::load_from(path).boards["random"].human, [entry(14.0)]);
-            assert_eq!(
-                std::fs::read(path.with_extension("unreadable.json")).unwrap(),
-                b"{ not json"
-            );
+            assert_eq!(damaged_bytes(path), b"{ not json");
         });
     }
 }

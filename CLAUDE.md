@@ -78,12 +78,20 @@ art/build_screenshots.sh
 To check the app itself, drive it from a text file. It clicks, drags, types and
 takes screenshots; the commands are listed at the top of
 `crates/app/src/script.rs`. The window goes to a corner of the screen, lets
-clicks through and never moves the real pointer. Always set `RUBIC_SAVE`, or
-the test writes into the user's high scores.
+clicks through and never moves the real pointer. Script builds keep changes in
+memory by default. To start from a fixture and inspect the resulting save,
+copy `art/screenshots/fresh.json` or `scores.json` to a new temporary directory.
 
 ```bash
-RUBIC_SCRIPT=steps.txt RUBIC_SAVE=/tmp/save.json cargo run --features script
+fixture=$(mktemp -d)
+cp -f art/screenshots/scores.json "$fixture/save.json"
+RUBIC_SCRIPT=steps.txt RUBIC_SAVE="$fixture/save.json" cargo run --features script
 ```
+
+Use a regular file in an existing directory. Script builds reject links,
+the app's Application Support folder and invalid paths, then run in memory.
+The screenshot script creates a fresh fixture directory for each run, even
+when reusing `RAW`. Ordinary builds ignore `RUBIC_SAVE`.
 
 macOS does not draw windows that are fully covered or on a sleeping display, and
 Bevy does not update then: scripts stall and screenshots are black.
@@ -103,6 +111,8 @@ Bevy does not update then: scripts stall and screenshots are black.
     state of their own.
   - `ui/about.rs` is the About dialog. Version and copyright are set in the
     workspace `Cargo.toml`; `build.rs` adds the commit and the tool versions.
+  - `save.rs` owns the session. `save/codec.rs` validates and migrates JSON.
+    `save/storage.rs` locks, recovers and commits files. See [Saving and recovery](docs/persistence.md).
   - `lessons.rs` has the texts of Learn and of the first tutorial chapters.
 - `art`: scripts for Blender and for the sounds, output in `crates/app/assets`.
 - `pages`: the website with the user guide, plain HTML and CSS. A push to

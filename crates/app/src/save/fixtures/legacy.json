@@ -1,0 +1,72 @@
+{
+  "settings": {
+    "sound": true,
+    "inspection": false,
+    "speed": "Normal"
+  },
+  "chapters": 4,
+  "boards": {
+    "random": {
+      "human": [
+        {
+          "seconds": 121.3,
+          "moves": 118,
+          "solver": "Human",
+          "at": 1797336000
+        },
+        {
+          "seconds": 126.5,
+          "moves": 131,
+          "solver": "Human",
+          "at": 1797854400
+        }
+      ],
+      "computer": [
+        {
+          "seconds": 5.12,
+          "moves": 18,
+          "solver": "Shortest",
+          "at": 1798200000
+        }
+      ],
+      "recent": [
+        171.3,
+        158.9,
+        163.2,
+        149.7,
+        155.1,
+        140.8,
+        151.6,
+        137.4,
+        144.2,
+        129.9,
+        138.7,
+        126.5,
+        133.8,
+        121.3,
+        128.6
+      ]
+    },
+    "tetris": {
+      "human": [
+        {
+          "seconds": 33.4,
+          "moves": 16,
+          "solver": "Human",
+          "at": 1797076800
+        },
+        {
+          "seconds": 41.9,
+          "moves": 22,
+          "solver": "Human",
+          "at": 1797076800
+        }
+      ],
+      "computer": [],
+      "recent": [
+        41.9,
+        33.4
+      ]
+    }
+  }
+}
