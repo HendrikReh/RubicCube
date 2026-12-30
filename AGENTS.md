@@ -16,7 +16,8 @@ This project uses **bd** (beads) for issue tracking. Run `bd prime` for full wor
 ## Project
 
 How to build and test, the architecture and the conventions are in the last
-sections of [CLAUDE.md](CLAUDE.md).
+sections of [CLAUDE.md](CLAUDE.md). See the [Bevy frame schedule](docs/architecture.md)
+for plugin boundaries and the shared headless test schedule.
 
 ## Quick Reference
 

@@ -1,6 +1,7 @@
 //! Everything a button or a shortcut can do, in one place.
 
 use crate::coach::{Coach, Finished};
+use crate::frame::Frame;
 use crate::game::{Game, Jobs, Method, Phase, Setup};
 use crate::lessons::{Pieces, TopicId};
 use crate::playback::Playback;
@@ -17,6 +18,19 @@ use bevy::time::Real;
 use cube::method::{self, Stage};
 use cube::{Cube, Turn, Vec3i, inverse_sequence};
 use gameplay::{BoardId, ChapterId, Command, Controls, Demo, Event};
+
+pub struct CommandPlugin;
+
+impl Plugin for CommandPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<Action>()
+            .add_message::<Accepted>()
+            .add_message::<Sound>()
+            .init_resource::<Screen>()
+            .add_systems(Update, shortcuts.in_set(Frame::Keyboard))
+            .add_systems(Update, (perform, taps).chain().in_set(Frame::Commands));
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {

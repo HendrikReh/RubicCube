@@ -1,6 +1,7 @@
 //! Translate settled turns and view travel into coaching events. Gameplay
 //! owns the goal, the plan, error recovery and the achievement decision.
 
+use crate::frame::Frame;
 use crate::game::{Game, Phase};
 use crate::puzzle::{By, Puzzle, TurnFinished};
 use crate::save::Save;
@@ -10,6 +11,16 @@ use bevy::prelude::*;
 use cube::{Axis, Turn};
 use gameplay::coaching::Cue;
 pub use gameplay::coaching::{Finished, Mode};
+
+pub struct CoachPlugin;
+
+impl Plugin for CoachPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Coach>()
+            .add_systems(Update, show.in_set(Frame::Demonstration))
+            .add_systems(Update, (watch, plan_step).chain().in_set(Frame::Coaching));
+    }
+}
 
 #[derive(Resource, Default, Deref, DerefMut)]
 pub struct Coach(gameplay::coaching::Coach);

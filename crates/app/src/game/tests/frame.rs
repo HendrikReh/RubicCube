@@ -55,12 +55,7 @@ fn with_pointer() -> Session {
         .init_resource::<HoverMap>()
         .add_message::<CursorMoved>()
         .add_message::<MouseWheel>()
-        .add_systems(
-            Update,
-            (view::follow_cursor, view::pointer, view::zoom)
-                .chain()
-                .before(crate::actions::shortcuts),
-        );
+        .add_plugins(view::PointerPlugin);
     let world = session.0.world_mut();
     let (mut camera, mut transform) =
         world.query::<(&mut Camera, &mut GlobalTransform)>().single_mut(world).unwrap();

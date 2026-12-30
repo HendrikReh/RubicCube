@@ -4,6 +4,7 @@
 mod tests;
 
 use crate::coach::Coach;
+use crate::frame::Frame;
 use crate::playback::Playback;
 use crate::puzzle::{By, Puzzle, TurnBegan, TurnFinished};
 use crate::save::{Save, Solver as SolvedBy, Speed};
@@ -17,6 +18,25 @@ use cube::method::Stage;
 use cube::{Cancellation, Cube, Limits, SolveError, Solver, Turn, inverse_sequence};
 use std::sync::LazyLock;
 use std::time::Duration;
+
+pub struct SessionPlugin;
+
+impl Plugin for SessionPlugin {
+    fn build(&self, app: &mut App) {
+        use crate::{playback, timing};
+        app.init_resource::<Game>()
+            .init_resource::<Jobs>()
+            .init_resource::<Playback>()
+            .add_message::<timing::Slept>()
+            .add_systems(Update, timing::interruptions.in_set(Frame::Interrupt))
+            .add_systems(Update, collect_jobs.in_set(Frame::Jobs))
+            .add_systems(Update, playback::play.in_set(Frame::Playback))
+            .add_systems(
+                Update,
+                (playback::track_starts, follow).chain().in_set(Frame::Completion),
+            );
+    }
+}
 
 /// Building the tables takes a moment, so it happens once, in the background.
 static SOLVER: LazyLock<Solver> = LazyLock::new(Solver::new);

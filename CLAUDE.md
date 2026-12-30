@@ -115,10 +115,11 @@ Bevy does not update then: scripts stall and screenshots are black.
   keeps tutorial chapters separate from practice stages. See [teaching](docs/gameplay.md#teaching-and-progress).
   It depends on cube and runs without Bevy. See [testing](docs/testing.md)
   for seeded command replay and the isolated visual reference suite.
-- `crates/app` is the Bevy app. One frame runs in this order (see `main.rs`):
-  input and `actions.rs` → finished background jobs, playback, coach →
-  `puzzle.rs` moves layers and reports `TurnFinished` → `game.rs` forwards events
-  to gameplay and `coach.rs` applies coaching effects → view and highlights → UI.
+- `crates/app` is the Bevy app. [FramePlugin](crates/app/src/frame.rs) orders
+  the [shared frame stages](docs/architecture.md) from interruptions and input
+  through commands, job collection, playback, demonstration, animation,
+  completion and coaching to view and presentation. Keep new systems with
+  their owning plugin. Run the same frame in headless integration tests.
   - Keys, panel buttons, scripted turns and committed drags enter `actions::perform`.
     Gameplay intent goes through `Session::dispatch`. Apply each returned event
     before reading another command. The UI and audio use live controls and receipts.

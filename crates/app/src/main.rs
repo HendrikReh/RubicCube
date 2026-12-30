@@ -2,6 +2,7 @@
 
 mod actions;
 mod coach;
+mod frame;
 mod game;
 pub(crate) use gameplay::lessons;
 mod playback;
@@ -62,64 +63,22 @@ fn main() -> AppExit {
             .set(window)
             .set(LogPlugin { filter: "warn,rubiccube=info".into(), ..default() }),
     )
-    .add_plugins((scene::ScenePlugin, sound::SoundPlugin, ui::UiPlugin))
+    .insert_resource(save)
+    .add_plugins((
+        frame::FramePlugin,
+        view::PointerPlugin,
+        scene::ScenePlugin,
+        sound::SoundPlugin,
+        ui::UiPlugin,
+    ))
     .add_systems(Startup, game::warm_up_solver)
     .add_systems(Update, keep_window)
-    .add_systems(
-        Update,
-        (view::follow_cursor, view::pointer, view::zoom).chain().before(actions::shortcuts),
-    )
-    .add_systems(Update, save_power.after(actions::point_out));
-    add_gameplay(&mut app, save);
+    .add_systems(Update, save_power.after(frame::Frame::Presentation));
     #[cfg(target_os = "macos")]
     app.add_systems(PreUpdate, timing::mac::sample);
     #[cfg(feature = "script")]
     app.add_plugins(script::ScriptPlugin);
     app.run()
-}
-
-/// The same ordered systems run in the window and in headless regression tests.
-fn add_gameplay(app: &mut App, save: save::Save) {
-    let pace = puzzle::Pace { computer: save.settings.speed.seconds_per_turn() };
-    app.add_message::<actions::Action>()
-        .add_message::<timing::Slept>()
-        .add_message::<actions::Accepted>()
-        .add_message::<puzzle::TurnBegan>()
-        .add_message::<puzzle::TurnFinished>()
-        .insert_resource(save)
-        .insert_resource(pace)
-        .init_resource::<actions::Screen>()
-        .init_resource::<coach::Coach>()
-        .init_resource::<game::Game>()
-        .init_resource::<game::Jobs>()
-        .init_resource::<playback::Playback>()
-        .init_resource::<puzzle::Puzzle>()
-        .init_resource::<view::Cursor>()
-        .init_resource::<view::Hand>()
-        .init_resource::<view::View>()
-        .add_systems(
-            Update,
-            (
-                timing::interruptions.before(view::pointer),
-                actions::shortcuts,
-                actions::perform,
-                actions::taps,
-                // What the computer wants.
-                (game::collect_jobs, playback::play, coach::show).chain(),
-                // The cube moves, and everyone takes note.
-                (
-                    puzzle::advance,
-                    playback::track_starts,
-                    game::follow,
-                    coach::watch,
-                    coach::plan_step,
-                )
-                    .chain(),
-                // What there is to see.
-                (actions::hold_still, view::settle, actions::point_out).chain(),
-            )
-                .chain(),
-        );
 }
 
 /// Draws at the display's full rate while something moves and hardly at all

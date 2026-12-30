@@ -1,4 +1,4 @@
-//! Test the same update chain as the windowed app, one controlled frame at a time.
+//! Test the same frame plugins as the windowed app, one controlled frame at a time.
 
 mod computer;
 mod frame;
@@ -15,7 +15,7 @@ mod undo;
 use super::*;
 use crate::actions::Action;
 use crate::{scene, ui};
-use bevy::ecs::schedule::SingleThreadedExecutor;
+use bevy::ecs::schedule::{LogLevel, ScheduleBuildSettings, SingleThreadedExecutor};
 use cube::parse_sequence;
 
 struct Session(App);
@@ -31,11 +31,14 @@ impl Session {
             .add_message::<bevy::input::keyboard::KeyboardInput>()
             .add_message::<bevy::window::WindowFocused>()
             .init_resource::<ui::Facts>()
-            .init_resource::<scene::Highlight>()
-            .add_message::<Sound>();
+            .insert_resource(Save::default())
+            .add_plugins(crate::frame::FramePlugin);
         app.world_mut().spawn((Camera::default(), scene::MainCamera));
-        crate::add_gameplay(&mut app, Save::default());
         app.edit_schedule(Update, |schedule| {
+            schedule.set_build_settings(ScheduleBuildSettings {
+                ambiguity_detection: LogLevel::Error,
+                ..default()
+            });
             schedule.set_executor(SingleThreadedExecutor::new());
         });
         Self(app)

@@ -5,6 +5,7 @@
 
 use crate::actions::{Action, Screen};
 use crate::coach::Coach;
+use crate::frame::Frame;
 use crate::game::Game;
 use crate::playback::Playback;
 use crate::puzzle::{Puzzle, axis_vector};
@@ -16,6 +17,28 @@ use bevy::prelude::*;
 use bevy::window::CursorMoved;
 use cube::{Axis, Rot, Vec3i};
 use std::f32::consts::FRAC_PI_2;
+
+pub struct ViewPlugin;
+
+impl Plugin for ViewPlugin {
+    fn build(&self, app: &mut App) {
+        use crate::{actions, scene};
+        app.init_resource::<View>()
+            .init_resource::<Hand>()
+            .init_resource::<scene::Highlight>()
+            .add_systems(Update, (actions::hold_still, settle).chain().in_set(Frame::View))
+            .add_systems(Update, actions::point_out.in_set(Frame::Presentation));
+    }
+}
+
+pub struct PointerPlugin;
+
+impl Plugin for PointerPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Cursor>()
+            .add_systems(Update, (follow_cursor, pointer, zoom).chain().in_set(Frame::Pointer));
+    }
+}
 
 /// How the cube is held in front of the camera.
 #[derive(Resource)]

@@ -42,13 +42,15 @@ impl Plugin for ScenePlugin {
         embedded_asset!(app, "../assets/models/tile.glb");
         embedded_asset!(app, "../assets/models/core.glb");
         embedded_asset!(app, "../assets/models/backdrop.glb");
-        app.init_resource::<Highlight>()
-            // Few, large texels make the shadow on the floor soft.
-            .insert_resource(DirectionalLightShadowMap { size: 512 })
+        // Few, large texels make the shadow on the floor soft.
+        app.insert_resource(DirectionalLightShadowMap { size: 512 })
             .insert_resource(ClearColor(theme::BACKDROP))
             .insert_resource(GlobalAmbientLight::NONE)
             .add_systems(Startup, setup)
-            .add_systems(Update, (fit_viewport, use_reflections))
+            .add_systems(
+                Update,
+                (fit_viewport.before(crate::frame::Frame::Pointer), use_reflections),
+            )
             .add_systems(
                 PostUpdate,
                 (place_cube, apply_highlight).before(TransformSystems::Propagate),

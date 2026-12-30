@@ -33,7 +33,7 @@ impl Plugin for SoundPlugin {
         embedded_asset!(app, "../assets/sounds/wrong.wav");
         embedded_asset!(app, "../assets/sounds/solved.wav");
         embedded_asset!(app, "../assets/sounds/record.wav");
-        app.add_message::<Sound>().add_systems(Startup, load).add_systems(PostUpdate, play);
+        app.add_systems(Startup, load).add_systems(PostUpdate, play);
     }
 }
 

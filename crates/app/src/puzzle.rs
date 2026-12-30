@@ -1,12 +1,27 @@
 //! The cube being played with: its state, the turns waiting to be made and the
 //! one in motion.
 
+use crate::frame::Frame;
 use bevy::prelude::*;
 use cube::{Axis, Cube, Layers, Rot, Turn};
 pub use gameplay::By;
 use gameplay::{History, TurnId};
 use std::f32::consts::FRAC_PI_2;
 use std::time::Duration;
+
+pub struct AnimationPlugin;
+
+impl Plugin for AnimationPlugin {
+    fn build(&self, app: &mut App) {
+        let computer =
+            app.world().resource::<crate::save::Save>().settings.speed.seconds_per_turn();
+        app.insert_resource(Pace { computer })
+            .init_resource::<Puzzle>()
+            .add_message::<TurnBegan>()
+            .add_message::<TurnFinished>()
+            .add_systems(Update, advance.in_set(Frame::Animation));
+    }
+}
 
 /// A turn has started to move.
 #[derive(Message, Clone, Copy, Debug)]
