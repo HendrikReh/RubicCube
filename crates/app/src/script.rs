@@ -428,7 +428,9 @@ fn move_to(world: &mut World, position: Vec2) {
     world.write_message(event);
 }
 
-fn button(world: &mut World, _at: Vec2, state: ButtonState) {
+fn button(world: &mut World, at: Vec2, state: ButtonState) {
+    // Picking uses the last cursor event, which may have changed since hover.
+    move_to(world, at);
     let window = window(world);
     let event = MouseButtonInput { button: MouseButton::Left, state, window };
     world.write_message(WindowEvent::MouseButtonInput(event));
@@ -466,4 +468,32 @@ fn find_button(world: &mut World, label: &str) -> Option<Vec2> {
         let (node, transform) = buttons.get(world, entity).ok()?;
         (node.size().x > 0.0).then(|| transform.translation * node.inverse_scale_factor())
     })
+}
+
+#[test]
+fn scripted_click_and_drag_use_the_requested_position_after_other_motion() {
+    let mut app = App::new();
+    app.add_message::<WindowEvent>().add_message::<CursorMoved>().add_message::<MouseButtonInput>();
+    let world = app.world_mut();
+    world.spawn(PrimaryWindow);
+    let start = Vec2::new(120.0, 30.0);
+    let end = Vec2::new(200.0, 45.0);
+    move_to(world, start);
+    move_to(world, Vec2::ZERO);
+    button(world, start, ButtonState::Pressed);
+    move_to(world, end);
+    move_to(world, Vec2::ZERO);
+    button(world, end, ButtonState::Released);
+
+    // Bevy picking attaches the last cursor position to each button event.
+    let mut cursor = Vec2::ZERO;
+    let mut hits = Vec::new();
+    for event in world.resource_mut::<Messages<WindowEvent>>().drain() {
+        match event {
+            WindowEvent::CursorMoved(event) => cursor = event.position,
+            WindowEvent::MouseButtonInput(input) => hits.push((input.state, cursor)),
+            _ => {}
+        }
+    }
+    assert_eq!(hits, [(ButtonState::Pressed, start), (ButtonState::Released, end)]);
 }
