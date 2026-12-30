@@ -110,7 +110,6 @@ pub struct Game {
     pub locked: bool,
     method: Method,
     history: Vec<Turn>,
-    undoing: usize,
     clock: Clock,
     last_beep: i32,
 }
@@ -127,7 +126,6 @@ impl Default for Game {
             locked: false,
             method: Method::Shortest,
             history: Vec::new(),
-            undoing: 0,
             clock: Clock::default(),
             last_beep: 0,
         }
@@ -156,8 +154,8 @@ impl Game {
         self.clock.started.is_some()
     }
 
-    pub fn can_undo(&self) -> bool {
-        self.accepts_turns() && !self.history.is_empty()
+    pub fn can_undo(&self, puzzle: &Puzzle) -> bool {
+        self.accepts_turns() && (puzzle.has_pending_player_turn() || !self.history.is_empty())
     }
 
     pub fn method(&self) -> Method {
@@ -178,12 +176,14 @@ impl Game {
     }
 
     pub fn undo(&mut self, puzzle: &mut Puzzle) {
-        if self.can_undo()
-            && let Some(turn) = self.history.pop()
-        {
-            self.undoing += 1;
-            puzzle.push(turn.inverse(), By::Player);
+        if !self.accepts_turns() {
+            return;
         }
+        if !puzzle.undo_pending() {
+            let Some(turn) = self.history.pop() else { return };
+            puzzle.push(turn.inverse(), By::Undo);
+        }
+        self.assisted = true;
     }
 
     /// Gives up on what is being solved. The cube stays as it is.
@@ -375,7 +375,7 @@ pub fn follow(
 
     for TurnFinished { turn, by } in finished.read() {
         match by {
-            By::Player => {
+            By::Player | By::Undo => {
                 if !turn.is_whole_cube() {
                     // A turn and Solve can arrive together, before the clock starts.
                     if game.phase == Phase::Computing {
@@ -383,9 +383,7 @@ pub fn follow(
                     }
                     game.moves += 1;
                 }
-                if game.undoing > 0 {
-                    game.undoing -= 1;
-                } else {
+                if *by == By::Player {
                     game.history.push(*turn);
                 }
                 if matches!(game.phase, Phase::Done(_)) {
@@ -397,7 +395,6 @@ pub fn follow(
             By::Computer if game.phase == Phase::Computer => {
                 game.moves = playback.turns_done() as u32
             }
-            By::Computer if coach.is_active() => game.history.push(*turn),
             By::Computer | By::Setup => {}
         }
     }

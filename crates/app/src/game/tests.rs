@@ -2,6 +2,7 @@
 
 mod setup;
 mod solving;
+mod undo;
 
 use super::*;
 use crate::actions::Action;

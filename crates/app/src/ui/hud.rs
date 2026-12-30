@@ -376,7 +376,7 @@ fn status_text(game: &Game, coach: &Coach) -> String {
             "Your first turn starts the clock. With a hint, the time does not count.".into()
         }
         Phase::Ready => "Ready. Your first turn starts the clock.".into(),
-        Phase::Solving if game.assisted => "Solving with hints, so the time does not count".into(),
+        Phase::Solving if game.assisted => "Solving for practice. This time does not count.".into(),
         Phase::Solving => "Solving".into(),
         Phase::Computing => "The computer is looking for a way".into(),
         Phase::Computer => match game.method() {

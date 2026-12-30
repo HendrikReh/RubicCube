@@ -156,7 +156,7 @@ pub fn count_finished(mut finished: MessageReader<TurnFinished>, mut playback: R
         match by {
             By::Computer => playback.in_flight = playback.in_flight.saturating_sub(1),
             // The user went a different way, so the rest no longer fits.
-            By::Player => playback.clear(),
+            By::Player | By::Undo => playback.clear(),
             By::Setup => {}
         }
     }

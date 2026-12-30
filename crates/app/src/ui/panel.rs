@@ -147,7 +147,7 @@ pub fn rebuild(
         chapters: save.chapters,
         setup: game.setup,
         activity,
-        can_undo: game.can_undo(),
+        can_undo: game.can_undo(&puzzle),
         // Changes with every turn, but only matters while it stays put.
         solved: puzzle.cube.is_solved(),
         coach: coach.mode().map(|mode| CoachCard {
@@ -381,7 +381,7 @@ fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Set
         let id = setup.board().unwrap_or_default();
         let board = save.board(id);
         if outcome.assisted {
-            note(p, "Help or a pause was involved, so this one does not go on the list.");
+            note(p, "This time does not go on the list after help, Undo or a pause.");
         } else if let Some(board) = board.filter(|_| outcome.solver == Solver::Human) {
             draw_averages(p, board);
         }

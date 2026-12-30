@@ -10,6 +10,8 @@ use std::f32::consts::FRAC_PI_2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum By {
     Player,
+    /// An inverse requested by Undo, or a turn already scheduled for reversal.
+    Undo,
     /// Mixing up the cube before a solve.
     Setup,
     /// The computer solving, a demonstration, or the coach showing a step.
@@ -87,6 +89,36 @@ impl Puzzle {
 
     pub fn push(&mut self, turn: Turn, by: By) {
         self.queue.push_back((turn, by));
+    }
+
+    fn queued_player_turn(&self) -> Option<usize> {
+        self.queue.iter().rposition(|(_, by)| *by == By::Player)
+    }
+
+    fn moving_player_turn(&self) -> Option<Turn> {
+        match self.active? {
+            Active { by: By::Player, motion: Motion::Settling { turn, .. }, .. } => turn,
+            _ => None,
+        }
+    }
+
+    pub fn has_pending_player_turn(&self) -> bool {
+        self.queued_player_turn().is_some() || self.moving_player_turn().is_some()
+    }
+
+    /// Prefer the last key still waiting, then the turn already moving.
+    pub fn undo_pending(&mut self) -> bool {
+        if let Some(index) = self.queued_player_turn() {
+            self.queue.remove(index);
+            return true;
+        }
+        if let Some(turn) = self.moving_player_turn() {
+            // Reserve both halves now so another Undo cannot pick either one.
+            self.active.as_mut().expect("turn in motion").by = By::Undo;
+            self.queue.push_front((turn.inverse(), By::Undo));
+            return true;
+        }
+        false
     }
 
     /// Drops everything in motion and replaces the cube.
@@ -171,9 +203,9 @@ fn duration(turn: Turn, by: By, waiting: usize, pace: &Pace) -> f32 {
         By::Setup => 0.055 * size,
         By::Computer if turn.is_whole_cube() => (pace.computer * 1.3).max(0.25) * size,
         By::Computer => pace.computer * size,
-        By::Player if turn.is_whole_cube() => 0.22 * size,
+        By::Player | By::Undo if turn.is_whole_cube() => 0.22 * size,
         // Catch up when keys come in faster than the layers move.
-        By::Player => 0.11 * size / (1 + waiting) as f32,
+        By::Player | By::Undo => 0.11 * size / (1 + waiting) as f32,
     }
 }
 
