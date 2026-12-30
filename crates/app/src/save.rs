@@ -110,8 +110,9 @@ pub enum Status {
 #[derive(Resource, Debug, Default)]
 pub struct Save {
     pub settings: Settings,
-    /// Tutorial chapters finished so far.
-    pub chapters: usize,
+    pub progress: gameplay::Progress,
+    /// What older versions displayed, without individual achievements.
+    pub earlier_chapters: usize,
     /// Keyed by the id of the starting position.
     pub boards: BTreeMap<String, Scores>,
     /// Schema 2 results did not carry exact duration and method configuration.
@@ -355,7 +356,7 @@ mod tests {
             std::fs::write(path, b"{\"chapters\":3}").unwrap();
 
             save.store();
-            assert_eq!(Save::load_from(path).chapters, 3);
+            assert_eq!(Save::load_from(path).earlier_chapters, 3);
         });
     }
 

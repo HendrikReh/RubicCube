@@ -3,7 +3,7 @@
 mod actions;
 mod coach;
 mod game;
-mod lessons;
+pub(crate) use gameplay::lessons;
 mod playback;
 mod puzzle;
 mod save;
@@ -113,7 +113,6 @@ fn add_gameplay(app: &mut App, save: save::Save) {
                     game::follow,
                     coach::watch,
                     coach::plan_step,
-                    coach::finish_lesson,
                 )
                     .chain(),
                 // What there is to see.

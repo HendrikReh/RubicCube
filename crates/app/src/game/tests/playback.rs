@@ -97,7 +97,7 @@ fn the_explanation_and_focus_follow_the_same_motion_in_both_directions() {
     world.resource_mut::<Playback>().load_plan(vec![step("R", first), step("U", second)]);
 
     let check = |session: &Session, name, cell, other| {
-        assert_eq!(session.get::<Playback>().current().unwrap().1.text, name);
+        assert_eq!(session.get::<Playback>().current().unwrap().group.text, name);
         let focus = session.get::<scene::Highlight>().0.as_ref().unwrap();
         assert!(focus.contains(&cell));
         assert!(!focus.contains(&other));
@@ -112,4 +112,91 @@ fn the_explanation_and_focus_follow_the_same_motion_in_both_directions() {
     check(&session, "R", first, second);
     session.settle();
     check(&session, "R", first, second);
+}
+
+fn slow_solution() -> Session {
+    let mut session = Session::new();
+    session
+        .0
+        .add_systems(Startup, (ui::spawn_panel, ui::spawn_hud))
+        .add_systems(PostUpdate, (ui::rebuild, ui::update_strip));
+    session.turns("D");
+    session.settle();
+    session.send(Action::Speed(Speed::Slow));
+    session.act(Action::Solve(Method::LayerByLayer));
+    session.run_jobs();
+    session.frame(16);
+    session
+}
+
+#[test]
+fn an_explained_solution_keeps_its_face_names_while_paused() {
+    use crate::view::View;
+    let mut session = slow_solution();
+    session.act(Action::PlayPause);
+    session.0.world_mut().resource_mut::<View>().look(View::LEFT);
+    session.settle();
+    assert_eq!(session.get::<Game>().phase(), Phase::Paused(Method::LayerByLayer));
+    assert_eq!(session.get::<Puzzle>().cube, Cube::from_sequence(&parse_sequence("D z2").unwrap()));
+    assert_eq!(session.get::<View>().home, Some(View::RIGHT));
+    session.act(Action::Stop);
+    assert_eq!(session.get::<View>().home, None);
+}
+
+#[test]
+fn slow_playback_keeps_the_panel_chip_and_focus_on_the_moving_group() {
+    let mut session = slow_solution();
+    // Turning D once leads to a two-step plan. The first step turns the
+    // whole cube over. The second matches the yellow edges to the centres.
+    let groups = session.get::<Playback>().groups().to_vec();
+    let [first, last] = &groups[..] else { panic!("expected two steps") };
+    assert!(first.turns[0].is_whole_cube());
+    assert_eq!(last.turns, parse_sequence("U'").unwrap());
+    assert_ne!(first.focus, last.focus);
+
+    let check = |session: &mut Session, group: &gameplay::Group, turn: Turn| {
+        let moving = session.get::<Puzzle>().active().unwrap();
+        assert_eq!((moving.axis, moving.layers), (turn.axis(), turn.layers()));
+        assert_eq!(moving.angle.signum(), (turn.quarters() as f32).signum());
+        let mut focus = scene::Highlight::default();
+        focus.show_step(&group.focus);
+        assert_eq!(session.get::<scene::Highlight>().0, focus.0);
+        let world = session.0.world_mut();
+        let mut yellow = Vec::new();
+        let mut labels = Vec::new();
+        for (text, parent) in world.query::<(&Text, &ChildOf)>().iter(world) {
+            labels.push(text.0.as_str());
+            let chip = world.entity(parent.parent());
+            if chip.get::<ChildOf>().is_some_and(|p| world.get::<ui::Chips>(p.parent()).is_some())
+                && chip.get::<BackgroundColor>().unwrap().0 == crate::theme::ACCENT
+            {
+                yellow.push(text.0.as_str());
+            }
+        }
+        assert_eq!(yellow, [turn.to_string()]);
+        assert!(labels.iter().any(|label| label.starts_with("1 turn, found in ")));
+        assert!(
+            labels.iter().any(|label| label.starts_with("Step ") && label.ends_with("/1 done"))
+        );
+        assert!(labels.contains(&group.heading.as_str()));
+        assert!(labels.contains(&group.text.as_str()));
+    };
+    session.act(Action::PlayPause);
+    session.frame(1000);
+    check(&mut session, first, first.turns[0]);
+    session.settle();
+    session.act(Action::Back);
+    check(&mut session, first, first.turns[0].inverse());
+    session.settle();
+    session.act(Action::Forward);
+    check(&mut session, first, first.turns[0]);
+    session.settle();
+    session.act(Action::Forward);
+    session.frame(550);
+    check(&mut session, last, last.turns[0]);
+    session.settle();
+    assert!(matches!(session.get::<Game>().phase(), Phase::Done(_)));
+    assert!(session.get::<scene::Highlight>().0.is_none());
+    session.act(Action::Back);
+    check(&mut session, last, last.turns[0].inverse());
 }

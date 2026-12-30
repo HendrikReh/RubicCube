@@ -73,6 +73,18 @@ pub enum Event {
 }
 
 impl Session {
+    fn accepts_coaching_action(&self, c: &Controls) -> bool {
+        self.accepts_turns() && c.coaching != Coaching::Off && c.idle && !c.locked
+    }
+
+    pub fn can_show_step(&self, c: &Controls) -> bool {
+        self.accepts_coaching_action(c) && c.can_show
+    }
+
+    pub fn can_replan(&self, c: &Controls) -> bool {
+        self.accepts_coaching_action(c) && c.can_replan
+    }
+
     pub fn can_undo(&self, c: &Controls) -> bool {
         self.accepts_turns() && !c.locked && c.undoable
     }
@@ -117,8 +129,14 @@ impl Session {
                 Event::Prepare(setup)
             }
             Command::Lesson(id) => {
-                self.lesson(id);
-                Event::Lesson(id)
+                if let Some(stage) = id.stage() {
+                    let setup = Setup::Practice { stage, only: false };
+                    self.prepare(setup);
+                    Event::Prepare(setup)
+                } else {
+                    self.lesson(id);
+                    Event::Lesson(id)
+                }
             }
             Command::Demo(demo) => return self.demonstrate(demo),
             Command::Solve(method) if self.can_solve(c) => {
@@ -129,16 +147,11 @@ impl Session {
                 self.deny(Reason::Hint);
                 Event::Hint
             }
-            Command::ShowStep
-                if c.coaching != Coaching::Off
-                    && c.can_show
-                    && self.accepts_turns()
-                    && !c.locked =>
-            {
+            Command::ShowStep if self.can_show_step(c) => {
                 self.deny(Reason::Demonstration);
                 Event::ShowStep
             }
-            Command::Replan if c.can_replan && !c.locked && self.accepts_turns() => Event::Replan,
+            Command::Replan if self.can_replan(c) => Event::Replan,
             Command::Reset => {
                 self.reset();
                 Event::Reset

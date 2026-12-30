@@ -10,8 +10,8 @@ camera, interpolation, input, sound and the persisted score format.
 [BoardId and ChapterId](../crates/gameplay/src/lib.rs) validate keys at the
 boundary. The board named `random` and the twelve built-in pattern IDs retain
 their saved names. Free play and practice have no board. A chapter's key is
-independent of its displayed title. The schema 3 progress prefix still uses
-the existing ten-chapter order.
+independent of its displayed title. Schema 4 keeps the historical prefixes
+separate from individual achievement keys.
 
 A `PositionId` combines the session and the position revision. Replacement
 starts a new session even if the puzzle looks identical. A settled turn
@@ -193,6 +193,63 @@ and playback turns never enter player history. When the view or coach rotates
 the cube, previous player moves are renamed into the current frame.
 See [testing](testing.md) for command replay and the visual controls.
 
+## Teaching and progress
+
+The [catalogue](../crates/gameplay/src/lessons.rs) defines three introductory
+lessons, seven method stages and twelve Learn topics. Keep a chapter's key
+when changing its title or position in `ChapterId::ALL`. Give each scripted
+task and each demonstration a unique step key. A topic that teaches a stage
+must refer to the same `Stage` for practice. Every sequence is parsed and
+replayed by the catalogue tests. A new stage also needs a practice position
+and a checked plan in [the method](../crates/cube/src/method.rs).
+
+The [coach](../crates/gameplay/src/coaching.rs) works from settled turns and
+camera travel. It owns the expected move, recovery moves, step focus and
+remaining plan. The [Bevy adapter](../crates/app/src/coach.rs) supplies
+observations, plays cues and queues requested rotations and demonstrations.
+Only the session changes the game phase. When coaching ends, the summary
+remains on Tutorial and releases shortcuts, highlighting and the camera.
+
+```mermaid
+flowchart TD
+    Start[Select a chapter or practice stage] --> Prepare[Wait for setup and queued motion]
+    Prepare --> Goal[Load task or checked method step]
+    Goal --> Watch[Watch the view or settled turns]
+    Watch -->|Mistake| Repair[Show inverse turns in reverse order]
+    Repair -->|Corrected| Watch
+    Repair -->|Replan allowed| Prepare
+    Watch -->|Show me on an idle board| Show[Demonstrate remaining turns]
+    Show --> Watch
+    Watch -->|Step complete| Prepare
+    Prepare -->|Goal reached| Record[Save achievement and release controls]
+```
+
+H and Show me require an executable turn. They cannot start while motion,
+planning or a demonstration owns the board. A half turn accepts two
+quarters in either direction. Reversing the first quarter restores the
+original goal. Extra layers already queued after a sequence are taken
+back before the next task loads. A whole-cube turn renames remaining turns
+and corrections. The next scripted task uses the live centre orientation.
+Piece focus uses home cells, so no renaming is needed.
+
+After a fourth consecutive wrong turn the coach can recompute a method
+plan from the current position. Fixed lessons and the last corner stage
+require correction instead. A failed plan releases control without a
+completion. Hints cover one step and never earn tutorial progress.
+
+[Progress](../crates/gameplay/src/progress.rs) records only the unit the
+player worked on. A full guided solve can credit several stages, each
+with its own demonstration history. A single practice attempt keeps its
+help flag through repairs to earlier stages. A player who follows the
+instructions and performs every turn earns Independent, including after
+correcting a mistake. Using Show me earns With help. Repeating an activity
+can improve its mark. It cannot lower it.
+
+Continue prefers a started chapter in display order, then the first
+unseen chapter. Introductory lessons restore the saved task and rebuild
+the board from earlier scripted sequences. A guided stage starts again
+from a new position at that stage. See [saved progress](persistence.md#tutorial-records).
+
 ## Playback acknowledgements
 
 [Playback](../crates/gameplay/src/playback.rs) schedules one instruction at
@@ -204,7 +261,10 @@ one frame, so Bevy processes starts before completions.
 
 The strip, explanation and highlighted pieces all follow the moving
 instruction. Back selects the previous non-empty group when needed and
-shows the inverse while it moves. The completed count changes only at rest.
+shows the inverse in yellow while it moves. Red identifies a coaching
+correction. The count labelled done changes only at rest. The camera returns
+to the teaching view during explained playback, pause and review so that
+the face names still match the instructions.
 Whole-cube rotations advance the sequence without counting as moves.
 The session phase alone selects automatic playback.
 Pausing allows the current motion to finish. Stop discards the plan and

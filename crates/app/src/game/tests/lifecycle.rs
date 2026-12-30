@@ -55,11 +55,17 @@ fn human_computer_demo_and_lesson_share_one_lifecycle() {
     session.frame(16);
     session.turns("R");
     session.settle();
-    assert_eq!(session.get::<Coach>().finished, Some(Finished::Chapter(0)));
+    assert_eq!(
+        session.get::<Coach>().finished(),
+        Some(Finished::Chapter(gameplay::ChapterId::HandleTheCube))
+    );
     assert_eq!(session.get::<Game>().phase(), Phase::Idle);
     check_rest(&session);
     let save = session.get::<Save>();
-    assert_eq!(save.chapters, 1);
+    assert_eq!(
+        save.progress.status(gameplay::Unit::Chapter(gameplay::ChapterId::HandleTheCube)),
+        gameplay::Achievement::Independent
+    );
     assert_eq!(save.boards.len(), 2);
     assert_eq!(save.boards["six-spots"].human().len(), 1);
     assert_eq!(save.boards["tetris"].computer().len(), 1);

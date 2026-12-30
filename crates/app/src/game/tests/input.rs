@@ -183,10 +183,10 @@ fn h_and_show_me_match_but_a_disabled_hint_cannot_demonstrate() {
         let trace: Vec<_> = receipts.read(session.get::<Messages<Accepted>>()).copied().collect();
         if source == "disabled" {
             assert!(trace.is_empty());
-            assert!(!session.get::<Coach>().showing);
+            assert!(!session.get::<Coach>().showing());
         } else {
             assert_eq!(trace, [Accepted(Command::ShowStep)]);
-            assert!(session.get::<Coach>().showing);
+            assert!(session.get::<Coach>().showing());
         }
     }
 }

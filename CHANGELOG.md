@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Tutorial chapters and practice stages now keep separate results. Introductory lessons resume at task boundaries. Doing all the turns yourself earns Independent, which survives a later assisted attempt.
+- Save version 4 retains historical chapter marks separately. Opening an older save keeps the original file until the next change.
+- The coach handles queued turns, corrections and rotations across tasks. Finished lessons release the camera and shortcuts.
+- During explained playback, Back shows the reverse move in yellow and the camera returns to the teaching view.
+
 - Human scores now keep the latest 1,000 verified solves per board and an independent top ten. Exact durations decide ranks and trimmed averages. Version 3 keeps both earlier score groups separate.
 - Computer results show search, playback and total time. Fixed speeds have separate rankings for each method. Mixed runs appear unranked.
 - The timer includes movement inside a single frame and excludes trailing cube rotations. Switching apps releases unfinished drags. Significant Mac sleep disqualifies a live board, and the timer explains why a result is unranked.

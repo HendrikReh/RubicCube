@@ -1,12 +1,12 @@
-//! Save version 3. Older score groups are kept intact and never promoted.
+//! Save version 4. Older score groups are kept intact and never promoted.
 use super::{Board, Problem, Save, Settings, Solver};
-use crate::lessons::CHAPTER_COUNT;
+use gameplay::{Achievement, ChapterId, Progress, Unit};
 use gameplay::{ComputerScore, ComputerTimes, Method, PaceClass, Score, Scores};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-const VERSION: u64 = 3;
+const VERSION: u64 = 4;
 type Boards = BTreeMap<String, Board>;
 
 #[derive(Default, Deserialize)]
@@ -20,11 +20,18 @@ struct Legacy {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Document<S> {
+struct Document<S, T = Tutorial> {
     version: u64,
     settings: Settings,
-    tutorial: Tutorial,
+    tutorial: T,
     scores: S,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Prefixes {
+    visible_prefix: usize,
+    legacy_prefix: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -32,6 +39,88 @@ struct Document<S> {
 struct Tutorial {
     visible_prefix: usize,
     legacy_prefix: usize,
+    records: Vec<Record>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Record {
+    kind: Kind,
+    key: String,
+    achievement: Mark,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Kind {
+    Chapter,
+    Practice,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+enum Mark {
+    Started,
+    Task { step: String, assisted: bool },
+    Assisted,
+    Independent,
+}
+
+impl From<Prefixes> for Tutorial {
+    fn from(old: Prefixes) -> Self {
+        Self {
+            visible_prefix: old.visible_prefix,
+            legacy_prefix: old.legacy_prefix,
+            records: Vec::new(),
+        }
+    }
+}
+
+impl Tutorial {
+    fn restore(self) -> Result<Progress, Problem> {
+        let mut progress = Progress::default();
+        for row in self.records {
+            let id = ChapterId::parse(&row.key).ok_or(Problem::Damaged)?;
+            let unit = match row.kind {
+                Kind::Chapter => Unit::Chapter(id),
+                Kind::Practice => Unit::Practice(id.stage().ok_or(Problem::Damaged)?),
+            };
+            let value = match row.achievement {
+                Mark::Started => Achievement::Started,
+                Mark::Task { step, assisted } => Achievement::Task {
+                    step: gameplay::lessons::StepId::parse(&step).ok_or(Problem::Damaged)?,
+                    assisted,
+                },
+                Mark::Assisted => Achievement::Assisted,
+                Mark::Independent => Achievement::Independent,
+            };
+            if progress.status(unit) != Achievement::Available || !progress.record(unit, value) {
+                return Err(Problem::Damaged);
+            }
+        }
+        Ok(progress)
+    }
+
+    fn from_save(data: &Save) -> Self {
+        let records = Unit::all()
+            .filter_map(|unit| {
+                let achievement = match data.progress.status(unit) {
+                    Achievement::Available => return None,
+                    Achievement::Started => Mark::Started,
+                    Achievement::Task { step, assisted } => {
+                        Mark::Task { step: step.key().into(), assisted }
+                    }
+                    Achievement::Assisted => Mark::Assisted,
+                    Achievement::Independent => Mark::Independent,
+                };
+                let (kind, id) = match unit {
+                    Unit::Chapter(id) => (Kind::Chapter, id),
+                    Unit::Practice(stage) => (Kind::Practice, ChapterId::for_stage(stage)),
+                };
+                Some(Record { kind, key: id.key().into(), achievement })
+            })
+            .collect();
+        Self { visible_prefix: data.earlier_chapters, legacy_prefix: data.legacy_chapters, records }
+    }
 }
 
 #[derive(Deserialize)]
@@ -224,7 +313,7 @@ fn valid(boards: &Boards) -> bool {
 
 impl Document<History> {
     fn validate(&self) -> Result<(), Problem> {
-        if self.tutorial.visible_prefix > CHAPTER_COUNT
+        if self.tutorial.visible_prefix > ChapterId::COUNT
             || self.tutorial.legacy_prefix > self.tutorial.visible_prefix
             || !valid(&self.scores.previous)
             || !valid(&self.scores.legacy)
@@ -248,13 +337,23 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Save, Problem> {
     let header: Header = serde_json::from_slice(bytes).map_err(|_| Problem::Damaged)?;
     let document: Document<History> = match header.version {
         Some(VERSION) => serde_json::from_slice(bytes).map_err(|_| Problem::Damaged)?,
-        Some(2) => {
-            let old: Document<VersionTwo> =
+        Some(3) => {
+            let old: Document<History, Prefixes> =
                 serde_json::from_slice(bytes).map_err(|_| Problem::Damaged)?;
             Document {
                 version: VERSION,
                 settings: old.settings,
-                tutorial: old.tutorial,
+                tutorial: old.tutorial.into(),
+                scores: old.scores,
+            }
+        }
+        Some(2) => {
+            let old: Document<VersionTwo, Prefixes> =
+                serde_json::from_slice(bytes).map_err(|_| Problem::Damaged)?;
+            Document {
+                version: VERSION,
+                settings: old.settings,
+                tutorial: old.tutorial.into(),
                 scores: History {
                     previous: old.scores.current,
                     legacy: old.scores.legacy,
@@ -268,7 +367,8 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Save, Problem> {
             Document {
                 version: VERSION,
                 settings: old.settings,
-                tutorial: Tutorial { visible_prefix: old.chapters, legacy_prefix: old.chapters },
+                tutorial: Prefixes { visible_prefix: old.chapters, legacy_prefix: old.chapters }
+                    .into(),
                 scores: History { legacy: old.boards, ..History::default() },
             }
         }
@@ -280,8 +380,9 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Save, Problem> {
     }
     Ok(Save {
         settings: document.settings,
-        chapters: document.tutorial.visible_prefix,
+        earlier_chapters: document.tutorial.visible_prefix,
         legacy_chapters: document.tutorial.legacy_prefix,
+        progress: document.tutorial.restore()?,
         boards,
         previous: document.scores.previous,
         legacy: document.scores.legacy,
@@ -293,7 +394,7 @@ pub(super) fn encode(data: &Save) -> Result<Vec<u8>, Problem> {
     let doc = Document {
         version: VERSION,
         settings: data.settings.clone(),
-        tutorial: Tutorial { visible_prefix: data.chapters, legacy_prefix: data.legacy_chapters },
+        tutorial: Tutorial::from_save(data),
         scores: History {
             verified: data.boards.iter().map(|(id, s)| (id.clone(), Ranking::from(s))).collect(),
             previous: data.previous.clone(),

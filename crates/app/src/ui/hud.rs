@@ -421,7 +421,7 @@ pub fn update_labels(
         Setup::Free => "",
         Setup::Random => "Random cube",
         Setup::Pattern(pattern) => pattern.name,
-        Setup::Practice { .. } => match coach.stage {
+        Setup::Practice { .. } => match coach.stage() {
             Some(stage) => stage.title(),
             None => "",
         },
@@ -473,8 +473,8 @@ fn strip_content(coach: &Coach, playback: &Playback, game: &Game) -> StripConten
     if coach.is_active() {
         let back = coach.undo_first();
         let mut chips: Vec<_> = back.iter().map(|&t| (t, Chip::TakeBack)).collect();
-        for (i, &turn) in coach.turns.iter().enumerate() {
-            let (mut turn, mut chip) = (turn, state(i, coach.done));
+        for (i, &turn) in coach.turns().iter().enumerate() {
+            let (mut turn, mut chip) = (turn, state(i, coach.done()));
             if chip == Chip::Next {
                 if back.is_some() {
                     chip = Chip::Later;
@@ -487,16 +487,20 @@ fn strip_content(coach: &Coach, playback: &Playback, game: &Game) -> StripConten
         }
         return StripContent { chips, ..default() };
     }
-    let Some((group, content)) = playback.current() else { return StripContent::default() };
-    let done = playback.shown().1;
-    let turns = content.turns.iter().enumerate();
+    let Some(step) = playback.current() else { return StripContent::default() };
     StripContent {
-        chips: turns
+        chips: step
+            .group
+            .turns
+            .iter()
+            .enumerate()
             .map(|(i, &turn)| {
-                if i == done && playback.reversing() {
-                    (turn.inverse(), Chip::TakeBack)
+                if i == step.turn_index
+                    && let Some(shown) = step.turn
+                {
+                    (shown, Chip::Next)
                 } else {
-                    (turn, state(i, done))
+                    (turn, state(i, step.turn_index))
                 }
             })
             .collect(),
@@ -510,8 +514,8 @@ fn strip_content(coach: &Coach, playback: &Playback, game: &Game) -> StripConten
         },
         progress: if playback.groups().len() > 1 {
             format!(
-                "Step {} of {}, turn {} of {}",
-                group + 1,
+                "Step {} of {} · {}/{} done",
+                step.group_index + 1,
                 playback.groups().len(),
                 playback.turns_done(),
                 playback.turns_total()
@@ -601,7 +605,7 @@ mod tests {
         let strip = strip_content(&Coach::default(), &playback, &Game::default());
         assert_eq!(strip.progress, "Turn 1 of 2");
         assert_eq!(strip.chips[0].0, "R'".parse().unwrap());
-        assert!(strip.chips[0].1 == Chip::TakeBack);
+        assert!(strip.chips[0].1 == Chip::Next);
     }
 
     #[test]

@@ -29,42 +29,8 @@ impl BoardId {
     }
 }
 
-/// The chapter key survives display title changes. The index is for today's
-/// chapter order and the schema 2 progress prefix only.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct ChapterId(u8);
-
-impl ChapterId {
-    const KEYS: [&'static str; 10] = [
-        "handle-the-cube",
-        "read-the-moves",
-        "first-sequence",
-        "white-cross",
-        "white-corners",
-        "middle-edges",
-        "yellow-cross",
-        "yellow-edges",
-        "place-corners",
-        "twist-corners",
-    ];
-    pub const COUNT: usize = Self::KEYS.len();
-
-    pub fn for_stage(stage: Stage) -> Self {
-        Self((Self::COUNT - Stage::ALL.len() + stage.number() - 1) as u8)
-    }
-    pub fn at(index: usize) -> Option<Self> {
-        (index < Self::COUNT).then_some(Self(index as u8))
-    }
-    pub fn parse(key: &str) -> Option<Self> {
-        Self::KEYS.iter().position(|&s| s == key).and_then(Self::at)
-    }
-    pub const fn index(self) -> usize {
-        self.0 as usize
-    }
-    pub const fn key(self) -> &'static str {
-        Self::KEYS[self.index()]
-    }
-}
+pub mod lessons;
+pub use lessons::ChapterId;
 
 /// The source of a new position, shared by setup jobs and the session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,10 +97,14 @@ mod request;
 pub use request::{Request, Requests, Work};
 
 mod playback;
-pub use playback::{Direction, Group, Playback};
+pub use playback::{Direction, Group, Playback, PlaybackView};
 
 mod computer;
 pub use computer::{ComputerClock, ComputerTimes, PaceClass};
 
 mod scores;
 pub use scores::{BEST, ComputerScore, RECENT, Score, Scores};
+
+mod progress;
+pub use progress::{Achievement, Progress, Unit};
+pub mod coaching;

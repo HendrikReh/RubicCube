@@ -106,15 +106,19 @@ Bevy does not update then: scripts stall and screenshots are black.
   It also owns command acceptance, request identity, the playback cursor,
   exact score comparison and bounded history. The macOS adapter detects
   sleep before processing input. Only verified completions can populate
-  schema 3 rankings. Keep previous and legacy histories independent.
+  schema 4 rankings. Keep previous and legacy histories independent.
   The session phase alone selects automatic playback. The app schedules one
   motion and acknowledges its ID on start and settlement.
+  Its `lessons.rs` holds the tutorial and Learn content. Use chapter, task
+  and topic keys for identity, with chapter order reserved for display.
+  `coaching.rs` interprets settled turns and plans recovery. `progress.rs`
+  keeps tutorial chapters separate from practice stages. See [teaching](docs/gameplay.md#teaching-and-progress).
   It depends on cube and runs without Bevy. See [testing](docs/testing.md)
   for seeded command replay and the isolated visual reference suite.
 - `crates/app` is the Bevy app. One frame runs in this order (see `main.rs`):
   input and `actions.rs` → finished background jobs, playback, coach →
   `puzzle.rs` moves layers and reports `TurnFinished` → `game.rs` forwards events
-  to gameplay and `coach.rs` checks the current lesson → view and highlights → UI.
+  to gameplay and `coach.rs` applies coaching effects → view and highlights → UI.
   - Keys, panel buttons, scripted turns and committed drags enter `actions::perform`.
     Gameplay intent goes through `Session::dispatch`. Apply each returned event
     before reading another command. The UI and audio use live controls and receipts.
@@ -124,7 +128,6 @@ Bevy does not update then: scripts stall and screenshots are black.
     workspace `Cargo.toml`; `build.rs` adds the commit and the tool versions.
   - `save.rs` owns the save and its writer. `save/codec.rs` validates and migrates JSON.
     `save/storage.rs` locks, recovers and commits files. See [Saving and recovery](docs/persistence.md).
-  - `lessons.rs` has the texts of Learn and of the first tutorial chapters.
 - `art`: scripts for Blender and for the sounds, output in `crates/app/assets`.
 - `pages`: the website with the user guide, plain HTML and CSS. A push to
   `master` publishes it (`.github/workflows/pages.yml`). When a button, a key or

@@ -2,7 +2,7 @@
 
 use crate::coach::{Coach, Finished};
 use crate::game::{Game, Jobs, Method, Phase, Setup};
-use crate::lessons::{CHAPTER_COUNT, CHAPTERS, Pieces};
+use crate::lessons::{Pieces, TopicId};
 use crate::playback::Playback;
 use crate::puzzle::{By, Pace, Puzzle, TurnBegan};
 use crate::save::{Save, Speed};
@@ -16,7 +16,7 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use cube::method::{self, Stage};
 use cube::{Cube, Turn, Vec3i, inverse_sequence};
-use gameplay::{BoardId, ChapterId, Coaching, Command, Controls, Demo, Event};
+use gameplay::{BoardId, ChapterId, Command, Controls, Demo, Event};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -56,7 +56,7 @@ pub enum Action {
     RetrySave,
     ToggleSound,
     ToggleInspection,
-    Topic(Option<usize>),
+    Topic(Option<TopicId>),
     Pieces(Pieces),
     Turn(Turn),
     Release {
@@ -79,7 +79,7 @@ pub enum Action {
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Screen {
     pub tab: Tab,
-    pub topic: Option<usize>,
+    pub topic: Option<TopicId>,
     pub pieces: Option<Pieces>,
     pub demo: Option<Demo>,
     pub board: BoardId,
@@ -161,11 +161,7 @@ pub fn controls(puzzle: &Puzzle, coach: &Coach, playback: &Playback, screen: &Sc
         solved: puzzle.cube.is_solved(),
         idle: puzzle.is_idle(),
         undoable: puzzle.can_undo(),
-        coaching: match coach.mode() {
-            None => Coaching::Off,
-            Some(crate::coach::Mode::Hint) => Coaching::Hint,
-            Some(_) => Coaching::Guided,
-        },
+        coaching: coach.coaching(),
         can_show: coach.can_show(),
         can_replan: coach.can_replan(),
         loaded: playback.is_loaded(),
@@ -202,15 +198,14 @@ fn translate(
 ) -> Option<Command> {
     match action {
         Action::Setup(setup) => return Some(Command::Setup(setup)),
-        Action::Chapter(id) if id.index() < CHAPTERS.len() => return Some(Command::Lesson(id)),
-        Action::Chapter(id) => {
-            let stage = Stage::ALL[id.index() - CHAPTERS.len()];
-            return Some(Command::Setup(Setup::Practice { stage, only: false }));
-        }
+        Action::Chapter(id) => return Some(Command::Lesson(id)),
         Action::Demo { sequence, yellow_up } => {
             return Some(Command::Demo(Demo { sequence, yellow_up }));
         }
         Action::Solve(method) => return Some(Command::Solve(method)),
+        Action::HintShortcut if screen.tab == Tab::Tutorial && coach.finished().is_some() => {
+            return None;
+        }
         Action::HintShortcut if coach.is_active() => return Some(Command::ShowStep),
         Action::Hint | Action::HintShortcut => return Some(Command::Hint),
         Action::ShowStep => return Some(Command::ShowStep),
@@ -348,11 +343,11 @@ pub fn perform(
                 game.clear_presentation();
             }
             Event::Lesson(id) => {
-                game.reset_view(&mut puzzle, &mut playback, Cube::solved());
+                let position = coach.start_lesson(id, &save.progress);
+                game.reset_view(&mut puzzle, &mut playback, position);
                 screen.tab = Tab::Tutorial;
                 screen.demo = None;
                 screen.pieces = None;
-                coach.start_lesson(id.index());
             }
             Event::Compute => {
                 coach.stop();
@@ -366,7 +361,7 @@ pub fn perform(
                 screen.demo = None;
                 coach.start_hint();
             }
-            Event::ShowStep => coach.showing = true,
+            Event::ShowStep => coach.show_step(),
             Event::Replan => coach.replan(),
             Event::Undo => assert!(puzzle.undo(), "Undo was reserved against the current history"),
             Event::Reset => {
@@ -433,11 +428,9 @@ pub fn point_out(
     }
     let mut next = Highlight::default();
     if coach.is_active() {
-        next.show_step(&coach.focus);
-    } else if playback.is_loaded() && !playback.is_finished() {
-        if let Some((_, group)) = playback.current() {
-            next.show_step(&group.focus);
-        }
+        next.show_step(coach.focus());
+    } else if let Some(step) = playback.current().filter(|step| step.turn.is_some()) {
+        next.show_step(&step.group.focus);
     } else if let (Tab::Learn, Some(pieces)) = (screen.tab, screen.pieces) {
         let sides = match pieces {
             Pieces::Centers => 1,
@@ -464,7 +457,10 @@ pub fn hold_still(
     game: Res<Game>,
     mut view: ResMut<View>,
 ) {
+    // A completed solution can still be reviewed with Back. Renaming its
+    // turns would leave references to "front" and "right" in the old frame.
     let explaining = coach.is_active()
+        || playback.current().is_some_and(|step| !step.group.text.is_empty())
         || (playback.is_loaded() && matches!(game.phase(), Phase::Idle | Phase::Demo { .. }))
         || (matches!(screen.tab, Tab::Learn | Tab::Tutorial) && !game.clock_runs());
     if !explaining {
@@ -473,19 +469,17 @@ pub fn hold_still(
         }
         return;
     }
-    let home =
-        if coach.is_active() && coach.finished.is_none() { coach.side() } else { View::RIGHT };
+    let home = if coach.is_active() { coach.side() } else { View::RIGHT };
     if view.home != Some(home) {
         view.home = Some(home);
         view.look(home);
     }
 }
 
-pub fn next_chapter(finished: Finished) -> Option<usize> {
-    let next = match finished {
-        Finished::Chapter(chapter) => chapter + 1,
-        Finished::Stage(stage) => crate::lessons::chapter_of(stage) + 1,
-        Finished::Cube => return None,
-    };
-    (next < CHAPTER_COUNT).then_some(next)
+pub fn next_chapter(finished: Finished) -> Option<ChapterId> {
+    match finished {
+        Finished::Chapter(chapter) => ChapterId::at(chapter.index() + 1),
+        Finished::Stage(stage) => Stage::ALL.get(stage.number()).copied().map(ChapterId::for_stage),
+        Finished::Cube => None,
+    }
 }

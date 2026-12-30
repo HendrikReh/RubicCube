@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "settings": {
     "sound": true,
     "inspection": false,
@@ -7,7 +7,8 @@
   },
   "tutorial": {
     "visible_prefix": 0,
-    "legacy_prefix": 0
+    "legacy_prefix": 0,
+    "records": []
   },
   "scores": {
     "verified": {},

@@ -11,5 +11,8 @@ publish = false
 [dependencies]
 cube = { path = "../cube" }
 
+[dev-dependencies]
+fastrand = "2"
+
 [lints]
 workspace = true

@@ -7,7 +7,7 @@ use super::widgets::*;
 use crate::actions::{Action, Screen, Tab, next_chapter};
 use crate::coach::{Coach, Finished, Mode};
 use crate::game::{Game, Method, Outcome, Phase, Setup};
-use crate::lessons::{self, Block, CHAPTER_COUNT, CHAPTERS, Pieces, TOPICS};
+use crate::lessons::{Block, Pieces, TOPICS};
 use crate::playback::Playback;
 use crate::puzzle::Puzzle;
 use crate::save::{Entry, Save, Settings, Solver, Speed, format_date, format_elapsed, format_time};
@@ -15,7 +15,7 @@ use crate::theme;
 use bevy::prelude::*;
 use cube::method::Stage;
 use cube::{Cube, Face, Turn, patterns};
-use gameplay::{ComputerTimes, PaceClass, Scores};
+use gameplay::{Achievement, ChapterId, ComputerTimes, PaceClass, Progress, Scores, Unit};
 
 #[derive(Component)]
 pub struct Tabs;
@@ -87,8 +87,8 @@ pub fn spawn(mut commands: Commands) {
 pub struct Shown {
     screen: Screen,
     settings: Settings,
-    chapters: usize,
-    legacy_chapters: usize,
+    progress: Progress,
+    earlier_chapters: usize,
     status: crate::save::Status,
     unsaved: bool,
     setup: Setup,
@@ -151,14 +151,14 @@ pub fn rebuild(
     };
     let explanation = playback
         .current()
-        .filter(|(_, group)| !group.text.is_empty())
-        .map(|(_, group)| (group.heading.clone(), group.text.clone()));
+        .filter(|step| step.turn.is_some() && !step.group.text.is_empty())
+        .map(|step| (step.group.heading.clone(), step.group.text.clone()));
     let controls = crate::actions::controls(&puzzle, &coach, &playback, &screen);
     let shown = Shown {
         screen: screen.clone(),
         settings: save.settings.clone(),
-        chapters: save.chapters,
-        legacy_chapters: save.legacy_chapters,
+        progress: save.progress,
+        earlier_chapters: save.earlier_chapters,
         status: save.status,
         unsaved: save.unsaved,
         setup: game.session.setup(),
@@ -166,18 +166,20 @@ pub fn rebuild(
         can_undo: game.session.can_undo(&controls),
         can_solve: game.session.can_solve(&controls),
         can_hint: game.session.can_hint(&controls),
-        coach: coach.mode().map(|mode| CoachCard {
-            mode,
-            finished: coach.finished,
-            stage: coach.stage,
-            text: coach.text.clone(),
-            praise: coach.praise.clone(),
-            take_back: coach.undo_first(),
-            showing: coach.showing,
-            can_show: controls.can_show,
-            can_replan: controls.can_replan,
-            has_turns: !coach.turns.is_empty(),
-        }),
+        coach: coach.mode().filter(|_| coach.is_active() || screen.tab == Tab::Tutorial).map(
+            |mode| CoachCard {
+                mode,
+                finished: coach.finished(),
+                stage: coach.stage(),
+                text: coach.text().to_owned(),
+                praise: coach.praise().map(str::to_owned),
+                take_back: coach.undo_first(),
+                showing: coach.showing(),
+                can_show: game.session.can_show_step(&controls),
+                can_replan: game.session.can_replan(&controls),
+                has_turns: !coach.turns().is_empty(),
+            },
+        ),
         explanation,
         solution: game.thinking.map(|t| (playback.turns_total(), t.as_micros())),
     };
@@ -191,7 +193,8 @@ pub fn rebuild(
             && l.screen.topic == shown.screen.topic
             && l.screen.board == shown.screen.board
             // A new card at the top should be seen.
-            && l.coach.is_some() == shown.coach.is_some()
+            && l.coach.as_ref().map(|c| (c.mode, c.finished, c.stage)) ==
+                shown.coach.as_ref().map(|c| (c.mode, c.finished, c.stage))
             && l.activity == shown.activity
     });
     if !same_page {
@@ -509,7 +512,8 @@ fn draw_solution(parent: &mut ChildSpawnerCommands, shown: &Shown) {
             } else {
                 format!("{:.2} seconds", micros as f64 / 1e6)
             };
-            note(p, &format!("{turns} turns, found in {thinking}."));
+            let unit = if turns == 1 { "turn" } else { "turns" };
+            note(p, &format!("{turns} {unit}, found in {thinking}."));
         }
         button(p, "Stop", Action::Stop, Style::Raised);
     });
@@ -526,7 +530,7 @@ fn draw_coach(parent: &mut ChildSpawnerCommands, coach: &CoachCard) {
             p.spawn((Text::new(praise), theme::font(15.0, 700), TextColor(theme::GOOD)));
         }
         let name = match (coach.mode, coach.stage) {
-            (Mode::Lesson { chapter, .. }, _) => CHAPTERS[chapter].title.to_owned(),
+            (Mode::Lesson { chapter, .. }, _) => chapter.title().to_owned(),
             (_, Some(stage)) => format!("Stage {}: {}", stage.number(), stage.title()),
             _ => String::new(),
         };
@@ -565,9 +569,7 @@ fn draw_coach_finished(parent: &mut ChildSpawnerCommands, finished: Finished) {
                      one on your own in the Play tab. The Hint button is there if you get stuck.",
             );
             row(p, |p| {
-                let cross = Action::Chapter(
-                    gameplay::ChapterId::at(CHAPTERS.len()).expect("known chapter"),
-                );
+                let cross = Action::Chapter(ChapterId::for_stage(Stage::WhiteCross));
                 button(p, "Another one", cross, Style::Primary);
                 button(p, "Go to Play", Action::Setup(Setup::Random), Style::Raised);
             });
@@ -578,23 +580,17 @@ fn draw_coach_finished(parent: &mut ChildSpawnerCommands, finished: Finished) {
             row(p, |p| {
                 let again = Setup::Practice { stage, only: true };
                 button(p, "Once more", Action::Setup(again), Style::Raised);
-                if let Some(next) = next_chapter(finished) {
-                    let stage = Stage::ALL[next - CHAPTERS.len()];
+                if let Some(stage) = next_chapter(finished).and_then(ChapterId::stage) {
                     let practice = Setup::Practice { stage, only: true };
                     button(p, "Next stage", Action::Setup(practice), Style::Primary);
                 }
             });
         }
         Finished::Chapter(chapter) => {
-            title(p, &format!("{}: done", lessons::chapter_title(chapter)));
+            title(p, &format!("{}: done", chapter.title()));
             if let Some(next) = next_chapter(finished) {
-                let label = format!("Next: {}", lessons::chapter_title(next));
-                button(
-                    p,
-                    &label,
-                    Action::Chapter(gameplay::ChapterId::at(next).expect("known chapter")),
-                    Style::Primary,
-                );
+                let label = format!("Next: {}", next.title());
+                button(p, &label, Action::Chapter(next), Style::Primary);
             }
         }
     });
@@ -604,7 +600,6 @@ fn draw_coach_finished(parent: &mut ChildSpawnerCommands, finished: Finished) {
 
 fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
     let coaching = shown.coach.as_ref().filter(|c| c.mode != Mode::Hint);
-    let next = shown.chapters.min(CHAPTER_COUNT - 1);
     if let Some(coach) = coaching {
         draw_coach(parent, coach);
     } else if shown.activity == Activity::Busy {
@@ -618,91 +613,122 @@ fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
             "Ten short chapters, from the first turn to a solved cube. The coach watches your \
              turns, lights up the pieces you need and tells you when something went wrong.",
         );
-        let label = match shown.chapters {
-            0 => "Start".to_owned(),
-            done if done >= CHAPTER_COUNT => "Solve another cube with the coach".to_owned(),
-            _ => format!("Go on with: {}", lessons::chapter_title(next)),
+        let next = shown.progress.next_chapter();
+        let chapter = next.unwrap_or(ChapterId::for_stage(Stage::WhiteCross));
+        let label = match next {
+            None => "Solve another cube with the coach".to_owned(),
+            Some(id)
+                if matches!(
+                    shown.progress.status(Unit::Chapter(id)),
+                    Achievement::Task { .. } | Achievement::Started
+                ) =>
+            {
+                format!("Continue: {}", id.title())
+            }
+            Some(_)
+                if ChapterId::ALL.into_iter().all(|id| {
+                    shown.progress.status(Unit::Chapter(id)) == Achievement::Available
+                }) =>
+            {
+                "Start".to_owned()
+            }
+            Some(id) => format!("Go on with: {}", id.title()),
         };
-        let chapter = if shown.chapters >= CHAPTER_COUNT { CHAPTERS.len() } else { next };
-        button(
-            parent,
-            &label,
-            Action::Chapter(gameplay::ChapterId::at(chapter).expect("known chapter")),
-            Style::Primary,
-        );
+        button(parent, &label, Action::Chapter(chapter), Style::Primary);
     }
 
     let current = coaching.and_then(|coach| match coach.mode {
-        Mode::Lesson { chapter, .. } => Some(chapter),
-        _ => coach.stage.map(lessons::chapter_of),
+        Mode::Lesson { chapter, .. } => Some(Unit::Chapter(chapter)),
+        Mode::Solve { until: Some(stage) } => Some(Unit::Practice(stage)),
+        _ => coach.stage.map(|stage| Unit::Chapter(ChapterId::for_stage(stage))),
     });
     let working = coaching.is_some_and(|coach| coach.finished.is_none());
     heading(parent, "Chapters");
-    if shown.legacy_chapters > 0 {
+    if shown.earlier_chapters > 0 {
         note(
             parent,
             &format!(
-                "Earlier versions marked chapters through {} as finished. They did not track independent completion.",
-                shown.legacy_chapters
+                "Earlier versions marked chapters through {} as finished. They did not track individual results.",
+                shown.earlier_chapters
             ),
         );
     }
-    parent
-        .spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() })
-        .with_children(|list| {
-            for chapter in 0..CHAPTER_COUNT {
-                let is_current = current == Some(chapter);
-                let style = if is_current { Style::Selected } else { Style::Quiet };
-                let done = chapter < shown.chapters;
-                list.spawn((
-                    button_base(
-                        Action::Chapter(gameplay::ChapterId::at(chapter).expect("known chapter")),
-                        style,
-                    ),
-                    Node {
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        padding: UiRect::axes(px(12), px(8)),
-                        border_radius: BorderRadius::all(px(10)),
-                        ..default()
-                    },
-                ))
-                .with_children(|line| {
-                    line.spawn((
-                        Text::new(format!("{}. {}", chapter + 1, lessons::chapter_title(chapter))),
-                        theme::font(15.0, if is_current { 700 } else { 500 }),
-                        TextColor(theme::TEXT),
-                        Pickable::IGNORE,
-                    ));
-                    let (label, color) = match (is_current && working, done) {
-                        (true, _) => ("Now", theme::ACCENT),
-                        (_, true) => ("Done", theme::GOOD),
-                        _ => ("", theme::MUTED),
+    let list = |parent: &mut ChildSpawnerCommands, practice: bool| {
+        parent
+            .spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() })
+            .with_children(|list| {
+                for unit in Unit::all().filter(|u| matches!(u, Unit::Practice(_)) == practice) {
+                    let (title, action) = match unit {
+                        Unit::Chapter(id) => {
+                            (format!("{}. {}", id.index() + 1, id.title()), Action::Chapter(id))
+                        }
+                        Unit::Practice(stage) => (
+                            stage.title().to_owned(),
+                            Action::Setup(Setup::Practice { stage, only: true }),
+                        ),
                     };
-                    line.spawn((
-                        Text::new(label),
-                        theme::font(13.0, 700),
-                        TextColor(color),
-                        Pickable::IGNORE,
-                    ));
-                });
-            }
-        });
+                    let selected = current == Some(unit);
+                    let style = if selected { Style::Selected } else { Style::Quiet };
+                    list.spawn((
+                        button_base(action, style),
+                        Node {
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            padding: UiRect::axes(px(12), px(8)),
+                            border_radius: BorderRadius::all(px(10)),
+                            ..default()
+                        },
+                    ))
+                    .with_children(|line| {
+                        line.spawn((
+                            Text::new(title),
+                            theme::font(15.0, if selected { 700 } else { 500 }),
+                            TextColor(theme::TEXT),
+                            Pickable::IGNORE,
+                        ));
+                        let (label, color) = if selected && working {
+                            ("Now", theme::ACCENT)
+                        } else {
+                            achievement_label(shown.progress.status(unit))
+                        };
+                        line.spawn((
+                            Text::new(label),
+                            theme::font(13.0, 700),
+                            TextColor(color),
+                            Pickable::IGNORE,
+                        ));
+                    });
+                }
+            });
+    };
+    list(parent, false);
+    heading(parent, "Practice");
+    note(parent, "Try one stage at a time. Practice results are separate from chapters.");
+    list(parent, true);
+}
+
+fn achievement_label(result: Achievement) -> (&'static str, Color) {
+    match result {
+        Achievement::Available => ("", theme::MUTED),
+        Achievement::Task { .. } | Achievement::Started => ("Started", theme::MUTED),
+        Achievement::Assisted => ("With help", theme::ACCENT),
+        Achievement::Independent => ("Independent", theme::GOOD),
+    }
 }
 
 // --- Learn -------------------------------------------------------------------
 
 fn draw_learn(parent: &mut ChildSpawnerCommands, shown: &Shown) {
-    let Some(index) = shown.screen.topic else {
+    let Some(id) = shown.screen.topic else {
         title(parent, "Learn");
         text(
             parent,
             "Look things up and try them on the cube. For a guided start, open the Tutorial.",
         );
-        for (i, topic) in TOPICS.iter().enumerate() {
+        for topic in &TOPICS {
             parent
                 .spawn((
-                    button_base(Action::Topic(Some(i)), Style::Normal),
+                    button_base(Action::Topic(Some(topic.id)), Style::Normal),
                     Node {
                         flex_direction: FlexDirection::Column,
                         padding: UiRect::axes(px(14), px(9)),
@@ -719,7 +745,7 @@ fn draw_learn(parent: &mut ChildSpawnerCommands, shown: &Shown) {
         return;
     };
 
-    let topic = &TOPICS[index];
+    let topic = id.topic();
     parent.spawn(Node { margin: UiRect::left(px(-14)), ..default() }).with_children(|p| {
         p.spawn((
             button_base(Action::Topic(None), Style::Quiet),
@@ -749,10 +775,14 @@ fn draw_learn(parent: &mut ChildSpawnerCommands, shown: &Shown) {
                 }
             }),
             Block::TurnButtons => draw_turn_buttons(parent),
-            Block::Demo { name, sequence, text } => {
+            Block::Demo { name, sequence, text, .. } => {
                 draw_demo(parent, name, sequence, text, topic.yellow_up);
             }
             Block::Practice(stage) => {
+                let result = shown.progress.status(Unit::Practice(*stage));
+                if result != Achievement::Available {
+                    note(parent, &format!("Practice · {}", achievement_label(result).0));
+                }
                 let practice = Setup::Practice { stage: *stage, only: true };
                 button(parent, "Practise this stage", Action::Setup(practice), Style::Primary);
             }
@@ -1020,6 +1050,46 @@ mod tests {
         assert!(labels.contains(&"Layer by layer"));
         assert!(!labels.contains(&"Shortest"));
         assert_eq!(serde_json::to_value(Solver::Shortest).unwrap(), "Shortest");
+    }
+
+    #[test]
+    fn changing_chapters_reveals_the_new_goal() {
+        let mut app = panel_app();
+        app.world_mut().resource_mut::<Screen>().tab = Tab::Tutorial;
+        app.world_mut()
+            .resource_mut::<Coach>()
+            .start_lesson(ChapterId::HandleTheCube, &Progress::default());
+        app.update();
+        let scroll = |world: &mut World| {
+            world.query_filtered::<Entity, With<Content>>().single(world).unwrap()
+        };
+        let content = scroll(app.world_mut());
+        app.world_mut().get_mut::<ScrollPosition>(content).unwrap().y = 420.;
+        app.world_mut()
+            .resource_mut::<Coach>()
+            .start_lesson(ChapterId::ReadTheMoves, &Progress::default());
+        app.update();
+        assert_eq!(app.world().get::<ScrollPosition>(content).unwrap().y, 0.);
+    }
+
+    #[test]
+    fn tutorial_panel_separates_progress_and_earlier_marks() {
+        let mut app = panel_app();
+        app.world_mut().resource_mut::<Screen>().tab = Tab::Tutorial;
+        let mut labels = |data: &[u8]| {
+            app.insert_resource(crate::save::example(data));
+            app.update();
+            let world = app.world_mut();
+            world.query::<&Text>().iter(world).map(|t| t.0.as_str()).collect::<Vec<_>>().join("\n")
+        };
+        let old = labels(include_bytes!("../save/fixtures/version3.json"));
+        assert!(old.contains("through 4"));
+        assert!(!old.contains("Independent"));
+        let current = labels(include_bytes!("../../../../art/screenshots/scores.json"));
+        assert!(current.contains("Go on with: White corners"));
+        assert!(current.contains("With help"));
+        assert_eq!(current.matches("Independent").count(), 3);
+        assert!(current.contains("Started"));
     }
 
     #[test]

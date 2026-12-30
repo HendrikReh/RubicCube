@@ -379,4 +379,16 @@ impl Session {
         self.phase = Phase::Done(result);
         Ok(result)
     }
+
+    /// Tutorial is a session phase. Only the live goal can advance it.
+    pub fn sync_tutorial(&mut self, coach: &crate::coaching::Coach) {
+        if !matches!(self.phase(), Phase::Tutorial(_)) {
+            return;
+        }
+        if coach.coaching() != crate::Coaching::Guided {
+            self.stop();
+        } else if let Some(stage) = coach.stage() {
+            self.phase = Phase::Tutorial(ChapterId::for_stage(stage));
+        }
+    }
 }

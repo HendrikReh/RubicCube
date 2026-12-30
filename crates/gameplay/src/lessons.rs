@@ -1,8 +1,106 @@
-//! Everything the app teaches: the tutorial's chapters and the Learn pages.
+//! Tutorial chapters and Learn pages shared by the coach and the app.
+//!
+//! [ChapterId::ALL] determines presentation order. Persist [ChapterId::key]
+//! and resolve an introductory task with [Chapter::task] after loading its
+//! [StepId]. A step belonging to a different chapter will fail that lookup.
+//! Each stage has its own chapter and Learn topic. They refer to the same
+//! [Stage] as its practice button and the layer-by-layer planner.
+//!
+//! Use `cargo test -p gameplay` after editing this catalogue. The tests
+//! check the keys, exercise the links and replay the demonstration turns.
 
 use cube::method::{self, Stage};
 
 // --- Tutorial ------------------------------------------------------------------
+
+/// A chapter's identity does not depend on its position in the tutorial.
+/// Stage keys also identify practice goals in their own collection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ChapterId {
+    HandleTheCube,
+    ReadTheMoves,
+    FirstSequence,
+    Stage(Stage),
+}
+
+impl ChapterId {
+    pub const COUNT: usize = CHAPTERS.len() + Stage::ALL.len();
+    /// Display order. Keep saved data keyed by identity instead of this offset.
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::HandleTheCube,
+        Self::ReadTheMoves,
+        Self::FirstSequence,
+        Self::Stage(Stage::WhiteCross),
+        Self::Stage(Stage::WhiteCorners),
+        Self::Stage(Stage::MiddleEdges),
+        Self::Stage(Stage::YellowCross),
+        Self::Stage(Stage::YellowEdges),
+        Self::Stage(Stage::PlaceCorners),
+        Self::Stage(Stage::TwistCorners),
+    ];
+
+    pub const fn for_stage(stage: Stage) -> Self {
+        Self::Stage(stage)
+    }
+    pub const fn stage(self) -> Option<Stage> {
+        match self {
+            Self::Stage(stage) => Some(stage),
+            _ => None,
+        }
+    }
+    pub fn lesson(self) -> Option<&'static Chapter> {
+        CHAPTERS.iter().find(|chapter| chapter.id == self)
+    }
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Stage(stage) => stage.title(),
+            _ => self.lesson().expect("each introductory chapter has a lesson").title,
+        }
+    }
+    pub fn at(index: usize) -> Option<Self> {
+        Self::ALL.get(index).copied()
+    }
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|&id| id == self).expect("all chapters are listed")
+    }
+    pub fn parse(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|id| id.key() == key)
+    }
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::HandleTheCube => "handle-the-cube",
+            Self::ReadTheMoves => "read-the-moves",
+            Self::FirstSequence => "first-sequence",
+            Self::Stage(Stage::WhiteCross) => "white-cross",
+            Self::Stage(Stage::WhiteCorners) => "white-corners",
+            Self::Stage(Stage::MiddleEdges) => "middle-edges",
+            Self::Stage(Stage::YellowCross) => "yellow-cross",
+            Self::Stage(Stage::YellowEdges) => "yellow-edges",
+            Self::Stage(Stage::PlaceCorners) => "place-corners",
+            Self::Stage(Stage::TwistCorners) => "twist-corners",
+        }
+    }
+}
+
+/// A scripted task or demonstration. The constructor stays private so a
+/// restored key can only refer to an instruction in the current catalogue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct StepId(&'static str);
+
+impl StepId {
+    pub const fn key(self) -> &'static str {
+        self.0
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        let tasks = CHAPTERS.iter().flat_map(|c| c.tasks).map(|t| t.id);
+        let demos = TOPICS.iter().flat_map(|t| t.blocks).filter_map(|block| match block {
+            Block::Demo { id, .. } => Some(*id),
+            _ => None,
+        });
+        tasks.chain(demos).find(|id| id.key() == key)
+    }
+}
 
 /// What finishes a task.
 #[derive(Clone, Copy, Debug)]
@@ -15,26 +113,37 @@ pub enum Goal {
 }
 
 pub struct Task {
+    pub id: StepId,
     pub text: &'static str,
     pub goal: Goal,
 }
 
 pub struct Chapter {
+    pub id: ChapterId,
     pub title: &'static str,
     pub tasks: &'static [Task],
+}
+
+impl Chapter {
+    pub fn task(&self, id: StepId) -> Option<&'static Task> {
+        self.tasks.iter().find(|task| task.id == id)
+    }
 }
 
 /// The chapters before the seven stages of the solve.
 pub const CHAPTERS: [Chapter; 3] = [
     Chapter {
+        id: ChapterId::HandleTheCube,
         title: "Handle the cube",
         tasks: &[
             Task {
+                id: StepId("look-around"),
                 text: "Drag the background beside the cube to look at it from all sides. \
                        Let go and it swings back.",
                 goal: Goal::LookAround,
             },
             Task {
+                id: StepId("turn-a-layer"),
                 text: "Now drag one of the coloured tiles. Its layer follows your pointer and \
                        clicks into place. Turn any layer you like.",
                 goal: Goal::AnyTurn,
@@ -42,28 +151,34 @@ pub const CHAPTERS: [Chapter; 3] = [
         ],
     },
     Chapter {
+        id: ChapterId::ReadTheMoves,
         title: "Read the moves",
         tasks: &[
             Task {
+                id: StepId("right-quarter"),
                 text: "Every side has a letter. R is the right side. A letter alone means a \
                        quarter turn clockwise, as if you were looking straight at that side. \
                        Turn it with the pointer or press R on the keyboard.",
                 goal: Goal::Turns("R"),
             },
             Task {
+                id: StepId("right-inverse"),
                 text: "The mark after a letter means counterclockwise. R' takes your last turn \
                        back. On the keyboard, hold Shift.",
                 goal: Goal::Turns("R'"),
             },
             Task {
+                id: StepId("upper-half"),
                 text: "U is the upper side. The 2 means a half turn, so turn it twice.",
                 goal: Goal::Turns("U2"),
             },
             Task {
+                id: StepId("front-quarter"),
                 text: "F is the front, the side facing you on the left.",
                 goal: Goal::Turns("F"),
             },
             Task {
+                id: StepId("left-and-down"),
                 text: "L, D and B are left, down and back. You cannot see them from here, so the \
                        keyboard helps. Try the left side, then the bottom.",
                 goal: Goal::Turns("L D'"),
@@ -71,14 +186,17 @@ pub const CHAPTERS: [Chapter; 3] = [
         ],
     },
     Chapter {
+        id: ChapterId::FirstSequence,
         title: "Your first sequence",
         tasks: &[
             Task {
+                id: StepId("first-trigger"),
                 text: "Solving is mostly a few short sequences done at the right moment. This is \
                        the one you will use most. Four turns: right, up, right back, up back.",
                 goal: Goal::Turns("R U R' U'"),
             },
             Task {
+                id: StepId("repeat-trigger"),
                 text: "The cube looks mixed up, but nothing is lost. Do the same four turns five \
                        more times and watch it come back.",
                 goal: Goal::Turns("R U R' U' R U R' U' R U R' U' R U R' U' R U R' U'"),
@@ -86,20 +204,6 @@ pub const CHAPTERS: [Chapter; 3] = [
         ],
     },
 ];
-
-pub const CHAPTER_COUNT: usize = gameplay::ChapterId::COUNT;
-const _: () = assert!(CHAPTER_COUNT == CHAPTERS.len() + Stage::ALL.len());
-
-pub fn chapter_of(stage: Stage) -> usize {
-    CHAPTERS.len() + stage as usize
-}
-
-pub fn chapter_title(chapter: usize) -> &'static str {
-    match CHAPTERS.get(chapter) {
-        Some(lesson) => lesson.title,
-        None => Stage::ALL[chapter - CHAPTERS.len()].title(),
-    }
-}
 
 // --- Learn ---------------------------------------------------------------------
 
@@ -119,6 +223,7 @@ pub enum Block {
     TurnButtons,
     /// A sequence to watch. It starts from the position it solves.
     Demo {
+        id: StepId,
         name: &'static str,
         sequence: &'static str,
         text: &'static str,
@@ -127,7 +232,36 @@ pub enum Block {
     Keys(&'static [(&'static str, &'static str)]),
 }
 
+/// Learn navigation continues to point to the same content after reordering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TopicId {
+    Pieces,
+    Notation,
+    Stage(Stage),
+    Sequences,
+    Speed,
+    Controls,
+}
+
+impl TopicId {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Pieces => "pieces",
+            Self::Notation => "notation",
+            Self::Stage(stage) => ChapterId::for_stage(stage).key(),
+            Self::Sequences => "sequences",
+            Self::Speed => "speed",
+            Self::Controls => "controls",
+        }
+    }
+
+    pub fn topic(self) -> &'static Topic {
+        TOPICS.iter().find(|topic| topic.id == self).expect("each topic has a page")
+    }
+}
+
 pub struct Topic {
+    pub id: TopicId,
     pub title: &'static str,
     pub summary: &'static str,
     /// The solve is explained with yellow on top.
@@ -139,6 +273,7 @@ use Block::*;
 
 pub const TOPICS: [Topic; 12] = [
     Topic {
+        id: TopicId::Pieces,
         title: "How the cube works",
         summary: "Three kinds of pieces, and why centres matter",
         yellow_up: false,
@@ -163,6 +298,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Notation,
         title: "Reading the moves",
         summary: "What R, U' and F2 mean",
         yellow_up: false,
@@ -186,6 +322,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Stage(Stage::WhiteCross),
         title: "1. White cross",
         summary: "Four edges around the white centre",
         yellow_up: true,
@@ -200,6 +337,7 @@ pub const TOPICS: [Topic; 12] = [
                  the white centre at the bottom.",
             ),
             Demo {
+                id: StepId("drop-petal"),
                 name: "Drop a petal",
                 sequence: "U F2",
                 text: "Line up the side colour with its centre, then turn that side twice.",
@@ -213,6 +351,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Stage(Stage::WhiteCorners),
         title: "2. White corners",
         summary: "Finish the bottom layer",
         yellow_up: true,
@@ -223,6 +362,7 @@ pub const TOPICS: [Topic; 12] = [
                  and hold the gap in front on the right.",
             ),
             Demo {
+                id: StepId("corner-trigger"),
                 name: "Corner trigger",
                 sequence: method::CORNER_TRIGGER,
                 text: "Repeat it until the corner drops in with white underneath. That takes one, \
@@ -237,6 +377,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Stage(Stage::MiddleEdges),
         title: "3. Middle layer",
         summary: "Four edges, two mirrored sequences",
         yellow_up: true,
@@ -247,11 +388,13 @@ pub const TOPICS: [Topic; 12] = [
                  top tells you whether it goes down to the right or to the left.",
             ),
             Demo {
+                id: StepId("edge-right"),
                 name: "Down to the right",
                 sequence: method::EDGE_TO_RIGHT,
                 text: "First turn the top away from where the edge has to go.",
             },
             Demo {
+                id: StepId("edge-left"),
                 name: "Down to the left",
                 sequence: method::EDGE_TO_LEFT,
                 text: "The mirror image of the other one.",
@@ -265,6 +408,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Stage(Stage::YellowCross),
         title: "4. Yellow cross",
         summary: "From dot to corner to line to cross",
         yellow_up: true,
@@ -275,6 +419,7 @@ pub const TOPICS: [Topic; 12] = [
                  each one to the next.",
             ),
             Demo {
+                id: StepId("next-shape"),
                 name: "Next shape",
                 sequence: method::YELLOW_CROSS,
                 text: "Hold a corner shape at the back and left. Hold a line from left to right.",
@@ -283,6 +428,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Stage(Stage::YellowEdges),
         title: "5. Yellow edges",
         summary: "Match the cross with the side centres",
         yellow_up: true,
@@ -292,6 +438,7 @@ pub const TOPICS: [Topic; 12] = [
                  If those two are neighbours, hold them at the back and on the right.",
             ),
             Demo {
+                id: StepId("swap-edges"),
                 name: "Swap two edges",
                 sequence: method::SWAP_EDGES,
                 text: "Swaps the edge in front with the one on the left.",
@@ -304,6 +451,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Stage(Stage::PlaceCorners),
         title: "6. Place the corners",
         summary: "Right place first, twist later",
         yellow_up: true,
@@ -313,6 +461,7 @@ pub const TOPICS: [Topic; 12] = [
                  it. It may be twisted. Hold that corner in front on the right.",
             ),
             Demo {
+                id: StepId("cycle-corners"),
                 name: "Cycle three corners",
                 sequence: method::CYCLE_CORNERS,
                 text: "Moves the other three corners around. Do it once or twice.",
@@ -322,6 +471,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Stage(Stage::TwistCorners),
         title: "7. Twist the corners",
         summary: "The last step, and the one that needs nerve",
         yellow_up: true,
@@ -331,6 +481,7 @@ pub const TOPICS: [Topic; 12] = [
                  shows yellow on top. That takes two or four rounds.",
             ),
             Demo {
+                id: StepId("twist-corner"),
                 name: "Twist one corner",
                 sequence: "R' D' R D R' D' R D",
                 text: "Two rounds twist the corner once. Always finish the last round.",
@@ -348,32 +499,38 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Sequences,
         title: "Handy sequences",
         summary: "Useful once the method feels easy",
         yellow_up: true,
         blocks: &[
             Text("Each one starts from the position it solves, so you see what it is for."),
             Demo {
+                id: StepId("sledgehammer"),
                 name: "Sledgehammer",
                 sequence: "R' F R F'",
                 text: "Another way to put in a corner and its edge.",
             },
             Demo {
+                id: StepId("sune"),
                 name: "Sune",
                 sequence: "R U R' U R U2 R'",
                 text: "Turns three yellow corners when one already shows yellow on top.",
             },
             Demo {
+                id: StepId("corner-cross"),
                 name: "Corner shape to cross",
                 sequence: "F U R U' R' F'",
                 text: "Gets you from the corner shape to the yellow cross in one go.",
             },
             Demo {
+                id: StepId("three-edges"),
                 name: "Three edges",
                 sequence: "R U' R U R U R U' R' U' R2",
                 text: "Cycles three top edges and leaves the corners alone.",
             },
             Demo {
+                id: StepId("two-and-two"),
                 name: "Two and two",
                 sequence: "R U R' U' R' F R2 U' R' U' R U R' F'",
                 text: "Swaps two corners and two edges. Known as the T permutation.",
@@ -381,6 +538,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Speed,
         title: "Getting faster",
         summary: "What to work on after the first solve",
         yellow_up: false,
@@ -408,6 +566,7 @@ pub const TOPICS: [Topic; 12] = [
         ],
     },
     Topic {
+        id: TopicId::Controls,
         title: "Controls",
         summary: "Pointer and keyboard",
         yellow_up: false,
@@ -449,6 +608,7 @@ mod tests {
             for block in topic.blocks {
                 if let Demo { name, sequence, .. } = block {
                     let turns = parse_sequence(sequence).expect(name);
+                    assert!(!turns.is_empty(), "{name}");
                     let mut cube = Cube::from_sequence(&inverse_sequence(&turns));
                     cube.apply_all(&turns);
                     assert!(cube.is_solved());
@@ -457,14 +617,16 @@ mod tests {
         }
         for task in CHAPTERS.iter().flat_map(|c| c.tasks) {
             if let Goal::Turns(sequence) = task.goal {
-                parse_sequence(sequence).unwrap();
+                assert!(!parse_sequence(sequence).unwrap().is_empty());
             }
         }
     }
 
     #[test]
     fn six_rounds_of_the_first_sequence_bring_the_cube_back() {
-        let all: Vec<_> = CHAPTERS[2]
+        let all: Vec<_> = ChapterId::FirstSequence
+            .lesson()
+            .unwrap()
             .tasks
             .iter()
             .filter_map(|task| match task.goal {

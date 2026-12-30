@@ -18,6 +18,26 @@ pub enum Direction {
     Back,
 }
 
+impl Direction {
+    fn apply(self, turn: Turn) -> Turn {
+        match self {
+            Self::Forward => turn,
+            Self::Back => turn.inverse(),
+        }
+    }
+}
+
+/// One borrowed view for the explanation, highlighted pieces and move strip.
+/// The final group remains visible after completion with no selected turn.
+#[derive(Clone, Copy, Debug)]
+pub struct PlaybackView<'a> {
+    pub group: &'a Group,
+    pub group_index: usize,
+    pub turn_index: usize,
+    /// The moving turn, or the next forward turn at rest.
+    pub turn: Option<Turn>,
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Cursor {
     group: usize,
@@ -79,20 +99,20 @@ impl Playback {
         self.motion.is_none() && self.previous().is_some()
     }
 
-    fn reverse(&self) -> Option<Cursor> {
+    fn moving(&self) -> Option<Step> {
         let (Motion::Scheduled(step) | Motion::Active(step)) = self.motion?;
-        (step.direction == Direction::Back).then_some(step.at)
+        Some(step)
     }
 
     pub fn reversing(&self) -> bool {
-        self.reverse().is_some()
+        self.moving().is_some_and(|step| step.direction == Direction::Back)
     }
 
     /// The moving instruction stays visible until settlement. When rewinding,
     /// show the inverse in its original group even across empty steps.
     pub fn shown(&self) -> (usize, usize) {
-        if let Some(at) = self.reverse() {
-            (at.group, at.turn)
+        if let Some(step) = self.moving() {
+            (step.at.group, step.at.turn)
         } else if self.is_finished()
             && let Some(last) = self.previous()
         {
@@ -102,9 +122,12 @@ impl Playback {
         }
     }
 
-    pub fn current(&self) -> Option<(usize, &Group)> {
-        let index = self.shown().0;
-        self.groups.get(index).map(|g| (index, g))
+    pub fn current(&self) -> Option<PlaybackView<'_>> {
+        let (group_index, turn_index) = self.shown();
+        let group = self.groups.get(group_index)?;
+        let direction = self.moving().map_or(Direction::Forward, |step| step.direction);
+        let turn = group.turns.get(turn_index).map(|&turn| direction.apply(turn));
+        Some(PlaybackView { group, group_index, turn_index, turn })
     }
 
     /// Check a newly loaded solution before it can move the displayed cube.
@@ -141,8 +164,7 @@ impl Playback {
             Direction::Back => self.previous()?,
         };
         let turn = self.groups.get(at.group)?.turns[at.turn];
-        let turn = if direction == Direction::Back { turn.inverse() } else { turn };
-        let id = history.push(turn, By::Computer);
+        let id = history.push(direction.apply(turn), By::Computer);
         self.motion = Some(Motion::Scheduled(Step { id, at, direction }));
         Some(id)
     }
@@ -262,12 +284,13 @@ mod tests {
         assert_eq!(playback.shown(), (1, 1));
         assert_eq!(history.begin_next().unwrap().id, id);
         assert!(playback.begin(id));
-        assert_eq!(playback.current().unwrap().1.text, "R y");
+        assert_eq!(playback.current().unwrap().group.text, "R y");
         assert!(history.settle(id).is_some());
         assert!(playback.finish(id));
         assert_eq!(playback.shown(), (3, 0));
         settle(&mut playback, &mut history, Forward);
         assert_eq!(playback.shown(), (3, 1));
+        assert_eq!(playback.current().unwrap().turn, None);
         assert!(playback.is_finished());
         settle(&mut playback, &mut history, Back);
         let id = playback.schedule(&mut history, Back).unwrap();
@@ -275,11 +298,32 @@ mod tests {
         assert_eq!(history.begin_next().unwrap().turn, "y'".parse().unwrap());
         assert!(playback.begin(id));
         assert!(playback.reversing());
-        assert_eq!(playback.current().unwrap().1.text, "R y");
+        assert_eq!(playback.current().unwrap().group.text, "R y");
         assert!(history.settle(id).is_some());
         assert!(playback.finish(id));
         assert_eq!(playback.shown(), (1, 1));
         assert!(!playback.reversing());
+    }
+
+    #[test]
+    fn two_group_solution_exposes_the_turn_that_was_sent_to_history() {
+        let start = Cube::from_sequence(&parse_sequence("D").unwrap());
+        let steps = cube::method::plan(&start, &cube::Cancellation::default()).unwrap();
+        let [first, last] = &steps[..] else { panic!("expected two instructional steps") };
+        assert_eq!(first.turns, parse_sequence("z2").unwrap());
+        assert_eq!(last.turns, parse_sequence("U'").unwrap());
+        let mut playback = plan(&["z2", "U'"]);
+        let mut history = History::default();
+        for (dir, group) in [(Forward, 0), (Forward, 1), (Back, 1), (Back, 0)] {
+            let id = playback.schedule(&mut history, dir).unwrap();
+            let turn = history.begin_next().unwrap().turn;
+            assert!(playback.begin(id));
+            let current = playback.current().unwrap();
+            assert_eq!(current.group_index, group);
+            assert_eq!(current.turn, Some(turn));
+            assert!(history.settle(id).is_some());
+            assert!(playback.finish(id));
+        }
     }
 
     #[test]

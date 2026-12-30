@@ -7,7 +7,11 @@ mod widgets;
 
 pub use about::Facts;
 #[cfg(test)]
-pub(crate) use widgets::activate;
+pub(crate) use {
+    hud::{Chips, spawn as spawn_hud, update_strip},
+    panel::{rebuild, spawn as spawn_panel},
+    widgets::activate,
+};
 
 use crate::theme;
 use bevy::camera::CameraOutputMode;

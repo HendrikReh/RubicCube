@@ -326,9 +326,9 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
                 game.session.assisted(),
                 world.resource::<Puzzle>().cube.is_solved(),
                 coach.mode(),
-                coach.stage,
-                coach.done,
-                coach.turns.len(),
+                coach.stage(),
+                coach.done(),
+                coach.turns().len(),
                 coach.undo_first().map(|t| t.to_string()),
             );
         }
@@ -341,7 +341,7 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
                 world.write_message(crate::actions::Action::Turn(turn));
             }
             let left = if ready && expected.is_some() { count - 1 } else { count };
-            let over = world.resource::<Coach>().finished.is_some()
+            let over = world.resource::<Coach>().finished().is_some()
                 || !world.resource::<Coach>().is_active();
             if left > 0 && !over {
                 script.commands.push_front(format!("obey {left}"));

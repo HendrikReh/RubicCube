@@ -42,6 +42,8 @@ cube, and useful sequences. Each stage can be practised on its own.
 
 **Tutorial.** Ten chapters from the first turn to a solved cube. The coach
 watches your turns, notices mistakes and says how to take them back.
+Chapters and practice stages remember your progress separately. You can
+start anywhere and improve a result by doing the turns yourself.
 
 **Scores.** Each starting position has its own top ten and a history of
 up to 1,000 verified human solves. Averages of 5 and 12 drop one best
@@ -72,7 +74,7 @@ Version, copyright and licence note come from `Cargo.toml`.
 Scores and settings are in
 `~/Library/Application Support/RubicCube/save.json`. One copy of the app can
 save at a time. See [Saving and recovery](docs/persistence.md) for backups,
-schema 3 and how older scores and tutorial progress are imported.
+schema 4 and how older scores and tutorial progress are imported.
 
 ## Under the hood
 

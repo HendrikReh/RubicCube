@@ -1,13 +1,20 @@
 {
-  "version": 3,
+  "version": 4,
   "settings": {
     "sound": true,
     "inspection": false,
     "speed": "Normal"
   },
   "tutorial": {
-    "visible_prefix": 4,
-    "legacy_prefix": 0
+    "visible_prefix": 0,
+    "legacy_prefix": 0,
+    "records": [
+      {"kind":"Chapter","key":"handle-the-cube","achievement":"Independent"},
+      {"kind":"Chapter","key":"read-the-moves","achievement":"Independent"},
+      {"kind":"Chapter","key":"first-sequence","achievement":"Assisted"},
+      {"kind":"Chapter","key":"white-cross","achievement":"Independent"},
+      {"kind":"Practice","key":"middle-edges","achievement":"Started"}
+    ]
   },
   "scores": {
     "verified": {

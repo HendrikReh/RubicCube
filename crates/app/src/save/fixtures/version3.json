@@ -1,0 +1,280 @@
+{
+  "version": 3,
+  "settings": {
+    "sound": true,
+    "inspection": false,
+    "speed": "Normal"
+  },
+  "tutorial": {
+    "visible_prefix": 4,
+    "legacy_prefix": 0
+  },
+  "scores": {
+    "verified": {
+      "random": {
+        "human": [
+          {
+            "elapsed_ns": 121305000000,
+            "moves": 118,
+            "at": 1797940800
+          },
+          {
+            "elapsed_ns": 126517000000,
+            "moves": 131,
+            "at": 1797768000
+          },
+          {
+            "elapsed_ns": 128632000000,
+            "moves": 109,
+            "at": 1798027200
+          },
+          {
+            "elapsed_ns": 130930000000,
+            "moves": 116,
+            "at": 1798286400
+          },
+          {
+            "elapsed_ns": 132104000000,
+            "moves": 126,
+            "at": 1798200000
+          },
+          {
+            "elapsed_ns": 133801000000,
+            "moves": 122,
+            "at": 1797854400
+          },
+          {
+            "elapsed_ns": 136425000000,
+            "moves": 139,
+            "at": 1798113600
+          },
+          {
+            "elapsed_ns": 138702000000,
+            "moves": 125,
+            "at": 1797595200
+          },
+          {
+            "elapsed_ns": 142495000000,
+            "moves": 132,
+            "at": 1797681600
+          },
+          {
+            "elapsed_ns": 143108000000,
+            "moves": 137,
+            "at": 1797422400
+          }
+        ],
+        "recent": [
+          {
+            "elapsed_ns": 152182000000,
+            "moves": 141,
+            "at": 1797336000
+          },
+          {
+            "elapsed_ns": 143108000000,
+            "moves": 137,
+            "at": 1797422400
+          },
+          {
+            "elapsed_ns": 159320000000,
+            "moves": 140,
+            "at": 1797508800
+          },
+          {
+            "elapsed_ns": 138702000000,
+            "moves": 125,
+            "at": 1797595200
+          },
+          {
+            "elapsed_ns": 142495000000,
+            "moves": 132,
+            "at": 1797681600
+          },
+          {
+            "elapsed_ns": 126517000000,
+            "moves": 131,
+            "at": 1797768000
+          },
+          {
+            "elapsed_ns": 133801000000,
+            "moves": 122,
+            "at": 1797854400
+          },
+          {
+            "elapsed_ns": 121305000000,
+            "moves": 118,
+            "at": 1797940800
+          },
+          {
+            "elapsed_ns": 128632000000,
+            "moves": 109,
+            "at": 1798027200
+          },
+          {
+            "elapsed_ns": 136425000000,
+            "moves": 139,
+            "at": 1798113600
+          },
+          {
+            "elapsed_ns": 132104000000,
+            "moves": 126,
+            "at": 1798200000
+          },
+          {
+            "elapsed_ns": 130930000000,
+            "moves": 116,
+            "at": 1798286400
+          }
+        ],
+        "computer": [
+          {
+            "result": {
+              "elapsed_ns": 5120000000,
+              "moves": 18,
+              "at": 1798027200
+            },
+            "solved": true,
+            "method": "Shortest",
+            "speed": "Normal",
+            "search_ns": 130000000,
+            "playback_ns": 4990000000
+          },
+          {
+            "result": {
+              "elapsed_ns": 5410000000,
+              "moves": 19,
+              "at": 1798113600
+            },
+            "solved": true,
+            "method": "Shortest",
+            "speed": "Normal",
+            "search_ns": 110000000,
+            "playback_ns": 5300000000
+          },
+          {
+            "result": {
+              "elapsed_ns": 2060000000,
+              "moves": 19,
+              "at": 1798113600
+            },
+            "solved": true,
+            "method": "Shortest",
+            "speed": "Fast",
+            "search_ns": 130000000,
+            "playback_ns": 1930000000
+          },
+          {
+            "result": {
+              "elapsed_ns": 2740000000,
+              "moves": 18,
+              "at": 1798200000
+            },
+            "solved": true,
+            "method": "Shortest",
+            "speed": "Mixed",
+            "search_ns": 120000000,
+            "playback_ns": 2620000000
+          },
+          {
+            "result": {
+              "elapsed_ns": 39870000000,
+              "moves": 141,
+              "at": 1798286400
+            },
+            "solved": true,
+            "method": "LayerByLayer",
+            "speed": "Normal",
+            "search_ns": 20000000,
+            "playback_ns": 39850000000
+          }
+        ]
+      },
+      "checkerboard": {
+        "human": [
+          {
+            "elapsed_ns": 8700000000,
+            "moves": 6,
+            "at": 1797681600
+          },
+          {
+            "elapsed_ns": 9690000000,
+            "moves": 6,
+            "at": 1797508800
+          },
+          {
+            "elapsed_ns": 11200000000,
+            "moves": 6,
+            "at": 1797422400
+          },
+          {
+            "elapsed_ns": 12100000000,
+            "moves": 6,
+            "at": 1797595200
+          },
+          {
+            "elapsed_ns": 14800000000,
+            "moves": 6,
+            "at": 1797336000
+          }
+        ],
+        "recent": [
+          {
+            "elapsed_ns": 14800000000,
+            "moves": 6,
+            "at": 1797336000
+          },
+          {
+            "elapsed_ns": 11200000000,
+            "moves": 6,
+            "at": 1797422400
+          },
+          {
+            "elapsed_ns": 9690000000,
+            "moves": 6,
+            "at": 1797508800
+          },
+          {
+            "elapsed_ns": 12100000000,
+            "moves": 6,
+            "at": 1797595200
+          },
+          {
+            "elapsed_ns": 8700000000,
+            "moves": 6,
+            "at": 1797681600
+          }
+        ],
+        "computer": []
+      }
+    },
+    "previous": {
+      "random": {
+        "human": [
+          {
+            "seconds": 112.4,
+            "moves": 107,
+            "solver": "Human",
+            "at": 1796644800
+          }
+        ],
+        "recent": [
+          112.4
+        ]
+      },
+      "tetris": {
+        "human": [
+          {
+            "seconds": 41.9,
+            "moves": 22,
+            "solver": "Human",
+            "at": 1797076800
+          }
+        ],
+        "recent": [
+          41.9
+        ]
+      }
+    },
+    "legacy": {}
+  }
+}

@@ -132,7 +132,7 @@ impl Game {
             && !jobs.is_busy()
             && Work::pending(&self.session).is_none()
             && !self.session.playing()
-            && !coach.showing
+            && !coach.showing()
     }
 
     pub fn clock_runs(&self) -> bool {

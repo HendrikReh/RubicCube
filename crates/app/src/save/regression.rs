@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 #[test]
 fn unknown_versions_never_become_defaults_on_disk() {
-    for original in [r#"{"version":4,"new_data":true}"#, r#"{"version":999,"chapters":2}"#] {
+    for original in [r#"{"version":5,"new_data":true}"#, r#"{"version":999,"chapters":2}"#] {
         with_save_file(|path| {
             fs::write(path, original).unwrap();
             let mut save = Save::load_from(path);
@@ -21,11 +21,11 @@ fn migration_preserves_a_legacy_snapshot() {
         let bytes = include_bytes!("fixtures/legacy.json");
         fs::write(path, bytes).unwrap();
         let mut save = Save::load_from(path);
-        assert_eq!(save.chapters, 4);
+        assert_eq!(save.earlier_chapters, 4);
         assert_eq!(fs::read(path).unwrap(), bytes.as_slice());
         save.record("random", entry(7.5));
         let json: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        assert_eq!(json["version"], 3);
+        assert_eq!(json["version"], 4);
         assert_eq!(json["tutorial"]["legacy_prefix"], 4);
         assert_eq!(json["scores"]["legacy"]["random"]["computer"][0]["solver"], "Shortest");
         assert_eq!(
@@ -228,7 +228,7 @@ fn migrated_progress_and_history_are_stable_across_reloads() {
         assert_eq!(save.legacy["tetris"].human[0].at, 1797076800);
         assert_eq!(save.legacy["random"].recent.len(), 15);
         save.settings = Settings { sound: false, inspection: true, speed: Speed::Fast };
-        save.chapters = 6;
+        save.earlier_chapters = 6;
         save.record("tetris", entry(15.75));
         drop(save);
         assert_eq!(
@@ -242,7 +242,7 @@ fn migrated_progress_and_history_are_stable_across_reloads() {
                 again.settings,
                 Settings { sound: false, inspection: true, speed: Speed::Fast }
             );
-            assert_eq!((again.legacy_chapters, again.chapters), (4, 6));
+            assert_eq!((again.legacy_chapters, again.earlier_chapters), (4, 6));
             assert_eq!(again.legacy["random"].computer[0].solver, Solver::Shortest);
             assert_eq!(again.legacy["random"].recent.len(), 15);
             assert_eq!(again.boards["tetris"].recent(), [entry(15.75)]);
@@ -530,6 +530,59 @@ fn malformed_verified_results_are_rejected_before_publication() {
             codec::decode(&serde_json::to_vec(&doc).unwrap()).unwrap_err(),
             Problem::Damaged,
             "{field}"
+        );
+    }
+}
+
+#[test]
+fn task_and_practice_records_survive_restart_without_promoting_old_marks() {
+    use cube::method::Stage;
+    use gameplay::{Achievement, ChapterId, Unit};
+    with_save_file(|path| {
+        let old = include_bytes!("fixtures/version3.json");
+        fs::write(path, old).unwrap();
+        let mut save = Save::load_from(path);
+        let id = ChapterId::ReadTheMoves;
+        let step = id.lesson().unwrap().tasks[1].id;
+        assert_eq!(save.earlier_chapters, 4);
+        assert_eq!(save.progress, gameplay::Progress::default());
+        save.progress.record(Unit::Chapter(id), Achievement::Task { step, assisted: true });
+        save.progress.record(Unit::Practice(Stage::WhiteCross), Achievement::Independent);
+        save.progress.record(Unit::Chapter(ChapterId::FirstSequence), Achievement::Assisted);
+        let expected = save.progress;
+        assert_eq!(fs::read(path).unwrap(), old);
+        save.store();
+        drop(save);
+        for _ in 0..2 {
+            let mut save = Save::load_from(path);
+            assert_eq!(save.progress, expected);
+            assert_eq!(save.earlier_chapters, 4);
+            assert_eq!(
+                save.progress.status(Unit::Chapter(ChapterId::for_stage(Stage::WhiteCross))),
+                Achievement::Available
+            );
+            assert_eq!(save.boards["random"].human().len(), 10);
+            save.store();
+        }
+    });
+}
+
+#[test]
+fn invalid_progress_fails_closed() {
+    let save = Save::default();
+    let mut doc: serde_json::Value =
+        serde_json::from_slice(&codec::encode(&save).unwrap()).unwrap();
+    for entries in [
+        r#"[{"kind":"Chapter","key":"unknown","achievement":"Independent"}]"#,
+        r#"[{"kind":"Practice","key":"read-the-moves","achievement":"Independent"}]"#,
+        r#"[{"kind":"Chapter","key":"first-sequence","achievement":"Started"}]"#,
+        r#"[{"kind":"Chapter","key":"first-sequence","achievement":{"Task":{"step":"look-around","assisted":false}}}]"#,
+        r#"[{"kind":"Chapter","key":"white-cross","achievement":"Independent"},{"kind":"Chapter","key":"white-cross","achievement":"Assisted"}]"#,
+    ] {
+        doc["tutorial"]["records"] = serde_json::from_str(entries).unwrap();
+        assert_eq!(
+            codec::decode(&serde_json::to_vec(&doc).unwrap()).unwrap_err(),
+            Problem::Damaged
         );
     }
 }

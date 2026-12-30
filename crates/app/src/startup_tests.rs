@@ -14,7 +14,11 @@ fn check_startup(choose: impl FnOnce(&Path, &Path) -> Option<PathBuf>, expected_
         assert_eq!(std::env::home_dir().as_ref(), Some(&home));
 
         let mut save = crate::startup_save();
-        assert_eq!(save.chapters, expected_chapters);
+        let done = gameplay::ChapterId::ALL
+            .into_iter()
+            .filter(|&id| save.progress.status(gameplay::Unit::Chapter(id)).complete())
+            .count();
+        assert_eq!(done, expected_chapters);
         save.settings.inspection = true;
         save.store();
         fs::write(home.join("started"), b"").unwrap();
