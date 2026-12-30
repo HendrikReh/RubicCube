@@ -1,0 +1,112 @@
+//! Test the same update chain as the windowed app, one controlled frame at a time.
+
+use super::*;
+use crate::actions::Action;
+use crate::{scene, ui};
+use bevy::ecs::schedule::SingleThreadedExecutor;
+use cube::parse_sequence;
+
+struct Session(App);
+
+impl Session {
+    fn new() -> Self {
+        AsyncComputeTaskPool::get_or_init(Default::default);
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<Time<Real>>()
+            .init_resource::<Clipboard>()
+            .init_resource::<ui::Facts>()
+            .init_resource::<scene::Highlight>()
+            .add_message::<Sound>();
+        app.world_mut().spawn((Camera::default(), scene::MainCamera));
+        crate::add_gameplay(&mut app, Save::default());
+        app.edit_schedule(Update, |schedule| {
+            schedule.set_executor(SingleThreadedExecutor::new());
+        });
+        Self(app)
+    }
+
+    fn get<R: Resource>(&self) -> &R {
+        self.0.world().resource::<R>()
+    }
+
+    fn send(&mut self, action: Action) {
+        self.0.world_mut().write_message(action);
+    }
+
+    fn frame(&mut self, millis: u64) {
+        let dt = Duration::from_millis(millis);
+        let world = self.0.world_mut();
+        world.resource_mut::<Time>().advance_by(dt);
+        world.resource_mut::<Time<Real>>().advance_by(dt);
+        self.0.update();
+    }
+
+    fn act(&mut self, action: Action) {
+        self.send(action);
+        self.frame(16);
+    }
+
+    fn turns(&mut self, sequence: &str) {
+        for turn in parse_sequence(sequence).unwrap() {
+            self.send(Action::Turn(turn));
+        }
+    }
+
+    fn run_jobs(&mut self) {
+        AsyncComputeTaskPool::get().with_local_executor(|executor| while executor.try_tick() {});
+    }
+
+    fn settle(&mut self) {
+        for _ in 0..5000 {
+            self.run_jobs();
+            self.frame(16);
+            if self.get::<Puzzle>().is_idle()
+                && !self.get::<Jobs>().is_busy()
+                && !self.get::<Playback>().playing
+                && !self.get::<Coach>().showing
+            {
+                return;
+            }
+        }
+        panic!("session did not settle in {:?}", self.get::<Game>().phase);
+    }
+}
+
+fn pattern(id: &str) -> Action {
+    Action::Setup(Setup::Pattern(cube::patterns::by_id(id).unwrap()))
+}
+
+#[test]
+fn setup_and_buffered_turns_follow_the_frame_clock() {
+    let mut session = Session::new();
+    session.act(pattern("six-spots"));
+    session.frame(16);
+    assert_eq!(session.get::<Game>().phase, Phase::Preparing);
+    session.settle();
+    assert_eq!(session.get::<Game>().phase, Phase::Ready);
+    session.turns("D U'");
+    session.frame(64);
+    assert_eq!(session.get::<Game>().moves, 1);
+    session.settle();
+    assert_eq!(session.get::<Game>().moves, 2);
+    session.turns("B F' L R' D U'");
+    session.settle();
+    assert!(session.get::<Puzzle>().cube.is_solved());
+    assert_eq!(session.get::<Save>().boards["six-spots"].human[0].moves, 8);
+}
+
+#[test]
+fn stop_cancels_a_pending_computer_solve() {
+    let mut session = Session::new();
+    session.act(pattern("tetris"));
+    session.settle();
+    let before = session.get::<Puzzle>().cube.clone();
+    session.act(Action::Solve(Method::Shortest));
+    assert_eq!(session.get::<Game>().phase, Phase::Computing);
+    session.act(Action::Stop);
+    session.settle();
+    assert_eq!(session.get::<Game>().phase, Phase::Idle);
+    assert_eq!(session.get::<Puzzle>().cube, before);
+    assert!(session.get::<Save>().boards.is_empty());
+}

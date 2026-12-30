@@ -1,5 +1,8 @@
 //! Solving: setting up a position, timing, and letting the computer do it.
 
+#[cfg(test)]
+mod tests;
+
 use crate::coach::Coach;
 use crate::playback::Playback;
 use crate::puzzle::{By, Puzzle, TurnBegan, TurnFinished};
@@ -216,6 +219,15 @@ impl Jobs {
     }
 }
 
+fn spawn_job<T: Send + 'static>(job: impl Future<Output = T> + Send + 'static) -> Task<T> {
+    let pool = AsyncComputeTaskPool::get();
+    #[cfg(not(test))]
+    return pool.spawn(job);
+    // Headless tests explicitly tick this executor to control when results arrive.
+    #[cfg(test)]
+    pool.spawn_local(job)
+}
+
 pub fn warm_up_solver() {
     AsyncComputeTaskPool::get().spawn(async { LazyLock::force(&SOLVER) }).detach();
 }
@@ -223,7 +235,7 @@ pub fn warm_up_solver() {
 /// Works out a starting position; [`collect_jobs`] then has it set up.
 pub fn begin(setup: Setup, game: &mut Game, jobs: &mut Jobs) {
     jobs.solution = None;
-    jobs.position = Some(AsyncComputeTaskPool::get().spawn(async move {
+    jobs.position = Some(spawn_job(async move {
         let mut rng = fastrand::Rng::new();
         match setup {
             Setup::Free => (Cube::solved(), Vec::new()),
@@ -281,7 +293,7 @@ pub fn collect_jobs(
     if game.phase == Phase::Computing && jobs.solution.is_none() && puzzle.is_idle() {
         let cube = puzzle.cube.clone();
         let method = game.method;
-        jobs.solution = Some(AsyncComputeTaskPool::get().spawn(async move {
+        jobs.solution = Some(spawn_job(async move {
             match method {
                 Method::Shortest => {
                     // Nobody minds a quarter of a second, so use it to the full.

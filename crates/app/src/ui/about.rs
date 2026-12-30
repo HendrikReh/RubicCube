@@ -17,6 +17,7 @@ pub struct Dialog {
 }
 
 /// What the dialog says, collected once.
+#[cfg_attr(test, derive(Default))]
 #[derive(Resource)]
 pub struct Facts {
     shown: Vec<Fact>,

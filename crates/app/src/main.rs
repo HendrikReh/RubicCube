@@ -25,7 +25,6 @@ fn main() -> AppExit {
     let save = save::Save::load();
     #[cfg(feature = "script")]
     let save = script::save_file().unwrap_or(save);
-    let pace = puzzle::Pace { computer: save.settings.speed.seconds_per_turn() };
 
     let window = Window {
         title: "RubicCube".into(),
@@ -50,55 +49,59 @@ fn main() -> AppExit {
             .set(LogPlugin { filter: "warn,rubiccube=info".into(), ..default() }),
     )
     .add_plugins((scene::ScenePlugin, sound::SoundPlugin, ui::UiPlugin))
-    .add_message::<actions::Action>()
-    .add_message::<puzzle::TurnBegan>()
-    .add_message::<puzzle::TurnFinished>()
-    .insert_resource(save)
-    .insert_resource(pace)
-    .init_resource::<actions::Screen>()
-    .init_resource::<coach::Coach>()
-    .init_resource::<game::Game>()
-    .init_resource::<game::Jobs>()
-    .init_resource::<playback::Playback>()
-    .init_resource::<puzzle::Puzzle>()
-    .init_resource::<view::Cursor>()
-    .init_resource::<view::Hand>()
-    .init_resource::<view::View>()
     .add_systems(Startup, game::warm_up_solver)
     .add_systems(Update, keep_window)
     .add_systems(
         Update,
-        (
-            // What the user wants.
-            (
-                view::follow_cursor,
-                view::pointer,
-                view::keyboard,
-                view::zoom,
-                actions::shortcuts,
-                actions::perform,
-            )
-                .chain(),
-            // What the computer wants.
-            (game::collect_jobs, playback::play, coach::show).chain(),
-            // The cube moves, and everyone takes note.
-            (
-                puzzle::advance,
-                playback::count_finished,
-                game::follow,
-                coach::watch,
-                coach::plan_step,
-                coach::lock,
-            )
-                .chain(),
-            // What there is to see.
-            (actions::hold_still, view::settle, actions::point_out, save_power).chain(),
-        )
-            .chain(),
-    );
+        (view::follow_cursor, view::pointer, view::keyboard, view::zoom, actions::shortcuts)
+            .chain()
+            .before(actions::perform),
+    )
+    .add_systems(Update, save_power.after(actions::point_out));
+    add_gameplay(&mut app, save);
     #[cfg(feature = "script")]
     app.add_plugins(script::ScriptPlugin);
     app.run()
+}
+
+/// The same ordered systems run in the window and in headless regression tests.
+fn add_gameplay(app: &mut App, save: save::Save) {
+    let pace = puzzle::Pace { computer: save.settings.speed.seconds_per_turn() };
+    app.add_message::<actions::Action>()
+        .add_message::<puzzle::TurnBegan>()
+        .add_message::<puzzle::TurnFinished>()
+        .insert_resource(save)
+        .insert_resource(pace)
+        .init_resource::<actions::Screen>()
+        .init_resource::<coach::Coach>()
+        .init_resource::<game::Game>()
+        .init_resource::<game::Jobs>()
+        .init_resource::<playback::Playback>()
+        .init_resource::<puzzle::Puzzle>()
+        .init_resource::<view::Cursor>()
+        .init_resource::<view::Hand>()
+        .init_resource::<view::View>()
+        .add_systems(
+            Update,
+            (
+                actions::perform,
+                // What the computer wants.
+                (game::collect_jobs, playback::play, coach::show).chain(),
+                // The cube moves, and everyone takes note.
+                (
+                    puzzle::advance,
+                    playback::count_finished,
+                    game::follow,
+                    coach::watch,
+                    coach::plan_step,
+                    coach::lock,
+                )
+                    .chain(),
+                // What there is to see.
+                (actions::hold_still, view::settle, actions::point_out).chain(),
+            )
+                .chain(),
+        );
 }
 
 /// Draws at the display's full rate while something moves and hardly at all
