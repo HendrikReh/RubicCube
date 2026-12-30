@@ -1,4 +1,4 @@
-//! Looking at the cube and turning it by hand: mouse, trackpad and keyboard.
+//! Looking at the cube and turning it by hand: mouse and trackpad.
 //!
 //! The cube turns in front of a fixed camera, like a cube held in the hand, so
 //! the studio's reflections glide over the tiles.
@@ -9,8 +9,6 @@ use crate::game::{Game, Phase};
 use crate::playback::Playback;
 use crate::puzzle::{By, Puzzle, TurnBegan, axis_vector};
 use crate::scene::{CubeRoot, MainCamera};
-use bevy::input::ButtonState;
-use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::picking::hover::HoverMap;
 use bevy::picking::pointer::PointerId;
@@ -293,35 +291,6 @@ pub fn zoom(
             };
             view.zoom = (view.zoom * (amount * 0.08).exp()).clamp(0.55, 1.5);
         }
-    }
-}
-
-/// Letters turn the side they stand for. They are read as typed, not by key
-/// position, so they are right on every keyboard layout.
-pub fn keyboard(
-    mut keys: MessageReader<KeyboardInput>,
-    held: Res<ButtonInput<KeyCode>>,
-    game: Res<Game>,
-    screen: Res<Screen>,
-    mut puzzle: ResMut<Puzzle>,
-) {
-    let command = held.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight]);
-    let shift = held.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    for key in keys.read() {
-        if key.state != ButtonState::Pressed || key.repeat || command {
-            continue;
-        }
-        if screen.about || !game.accepts_turns() {
-            continue;
-        }
-        let Key::Character(typed) = &key.logical_key else { continue };
-        let symbol = match typed.to_lowercase().as_str() {
-            s @ ("r" | "l" | "u" | "d" | "f" | "b" | "m" | "e" | "s") => s.to_uppercase(),
-            s @ ("x" | "y" | "z") => s.to_owned(),
-            _ => continue,
-        };
-        let turn: Turn = symbol.parse().expect("all of these are turns");
-        puzzle.push(if shift { turn.inverse() } else { turn }, By::Player);
     }
 }
 

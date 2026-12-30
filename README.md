@@ -43,8 +43,9 @@ cube, and useful sequences. Each stage can be practised on its own.
 watches your turns, notices mistakes and says how to take them back.
 
 **Scores.** The ten best times for each starting position, yours and the
-computer's, with averages of 5 and 12. A solve with hints, or a computer solve
-that was paused, does not count.
+computer's, with averages of 5 and 12. Using a hint or Undo rules out a score for that attempt,
+even if the computer takes over. The computer can score only from an untouched
+start with uninterrupted playback.
 
 ## Controls
 
@@ -58,8 +59,8 @@ that was paused, does not count.
 | N | New random cube |
 | H | Hint |
 | Space, ← → | Pause or go on, one step back or forward |
-| Delete | Take a turn back |
-| Esc | Stop |
+| Delete or ⌘ Z | Undo your latest turn, even during animation |
+| Esc | Cancel setup, stop the computer or dismiss the coach |
 
 About, at the bottom of the panel, shows the version, what the app is made with
 and runs on, where it keeps your scores, and the licence. “Copy for a Bug

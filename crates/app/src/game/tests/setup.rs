@@ -84,3 +84,35 @@ fn stop_before_work_starts_also_discards_the_setup() {
     assert!(session.get::<Puzzle>().cube.is_solved());
     assert_free(&session);
 }
+
+#[test]
+fn replacement_does_not_inherit_a_finishing_player_turn() {
+    let mut session = Session::new();
+    session.turns("R");
+    session.frame(16);
+    session.act(pattern("six-spots"));
+    session.frame(150);
+    session.settle();
+    assert_eq!(session.get::<Game>().moves, 0);
+    let before = session.get::<Puzzle>().cube.clone();
+    session.act(Action::Undo);
+    session.settle();
+    assert_eq!(session.get::<Puzzle>().cube, before);
+}
+
+#[test]
+fn replacement_search_cannot_adopt_the_stopped_solution() {
+    let mut session = Session::new();
+    session.act(pattern("tetris"));
+    session.settle();
+    session.act(Action::Solve(Method::Shortest));
+    session.run_jobs();
+    session.send(Action::Stop);
+    session.act(Action::Solve(Method::LayerByLayer));
+    assert_eq!(session.get::<Game>().phase, Phase::Computing);
+    session.run_jobs();
+    session.frame(16);
+    assert!(!session.get::<Playback>().groups[0].text.is_empty());
+    session.settle();
+    assert!(session.get::<Puzzle>().cube.is_solved());
+}

@@ -53,9 +53,7 @@ fn main() -> AppExit {
     .add_systems(Update, keep_window)
     .add_systems(
         Update,
-        (view::follow_cursor, view::pointer, view::keyboard, view::zoom, actions::shortcuts)
-            .chain()
-            .before(actions::perform),
+        (view::follow_cursor, view::pointer, view::zoom).chain().before(actions::shortcuts),
     )
     .add_systems(Update, save_power.after(actions::point_out));
     add_gameplay(&mut app, save);
@@ -84,6 +82,7 @@ fn add_gameplay(app: &mut App, save: save::Save) {
         .add_systems(
             Update,
             (
+                actions::shortcuts,
                 actions::perform,
                 // What the computer wants.
                 (game::collect_jobs, playback::play, coach::show).chain(),

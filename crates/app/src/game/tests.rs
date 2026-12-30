@@ -20,6 +20,8 @@ impl Session {
         app.init_resource::<Time>()
             .init_resource::<Time<Real>>()
             .init_resource::<Clipboard>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_message::<bevy::input::keyboard::KeyboardInput>()
             .init_resource::<ui::Facts>()
             .init_resource::<scene::Highlight>()
             .add_message::<Sound>();

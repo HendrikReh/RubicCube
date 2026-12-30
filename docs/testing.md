@@ -5,7 +5,9 @@ For a linked checkout, use its own target directory. The full suite is
 `cargo test --locked --workspace`.
 
 The fixture in [game/tests.rs](../crates/app/src/game/tests.rs) drives the same
-ordered systems as the windowed app, starting at action handling. It supplies
+ordered systems as the windowed app, starting with keyboard shortcuts. Send
+Bevy `KeyboardInput` messages in one frame to check the order of turns and Undo.
+The fixture supplies
 an in-memory save and a camera without a window. It does not exercise OS input,
 rendering or sound output.
 

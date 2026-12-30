@@ -95,6 +95,8 @@ impl Default for Screen {
     }
 }
 
+/// Read turns and shortcuts together so keys in one frame keep their order.
+/// Logical letters follow the player's keyboard layout.
 pub fn shortcuts(
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
@@ -103,6 +105,7 @@ pub fn shortcuts(
     mut actions: MessageWriter<Action>,
 ) {
     let command = held.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight]);
+    let shift = held.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     for key in keys.read() {
         if key.state != ButtonState::Pressed || key.repeat {
             continue;
@@ -121,7 +124,17 @@ pub fn shortcuts(
             Key::Character(c) => match c.to_lowercase().as_str() {
                 "n" => Action::Setup(Setup::Random),
                 "h" => Action::Hint,
-                _ => continue,
+                letter => {
+                    let symbol = match letter {
+                        "r" | "l" | "u" | "d" | "f" | "b" | "m" | "e" | "s" => {
+                            letter.to_uppercase()
+                        }
+                        "x" | "y" | "z" => letter.to_owned(),
+                        _ => continue,
+                    };
+                    let turn: Turn = symbol.parse().expect("all of these are turns");
+                    Action::Turn(if shift { turn.inverse() } else { turn })
+                }
             },
             Key::Backspace => Action::Undo,
             Key::Escape => Action::Stop,
@@ -196,6 +209,8 @@ pub fn perform(
                 if may_solve && !puzzle.cube.is_solved() {
                     coach.stop();
                     playback.clear();
+                    // Stop and a new request can arrive before the next job poll.
+                    *jobs = Jobs::default();
                     game::solve(method, &mut game, &puzzle, &time);
                 }
             }
@@ -220,7 +235,7 @@ pub fn perform(
                 let guided = coach.is_guiding();
                 coach.stop();
                 playback.clear();
-                puzzle.clear_queue();
+                puzzle.stop_queue();
                 screen.demo = None;
                 if guided
                     || matches!(

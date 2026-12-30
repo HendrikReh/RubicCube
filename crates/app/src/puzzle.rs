@@ -102,6 +102,10 @@ impl Puzzle {
         }
     }
 
+    pub fn is_held(&self) -> bool {
+        self.active.is_some_and(|active| matches!(active.motion, Motion::Held))
+    }
+
     pub fn has_pending_player_turn(&self) -> bool {
         self.queued_player_turn().is_some() || self.moving_player_turn().is_some()
     }
@@ -131,6 +135,11 @@ impl Puzzle {
     /// Forgets the turns that have not started yet.
     pub fn clear_queue(&mut self) {
         self.queue.clear();
+    }
+
+    /// Stop leaves the board in play. Finish reversals already taken out of history.
+    pub fn stop_queue(&mut self) {
+        self.queue.retain(|(_, by)| *by == By::Undo);
     }
 
     /// Takes hold of some layers. Fails while something else is moving.

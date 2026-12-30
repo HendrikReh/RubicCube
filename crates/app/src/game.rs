@@ -155,7 +155,9 @@ impl Game {
     }
 
     pub fn can_undo(&self, puzzle: &Puzzle) -> bool {
-        self.accepts_turns() && (puzzle.has_pending_player_turn() || !self.history.is_empty())
+        self.accepts_turns()
+            && !puzzle.is_held()
+            && (puzzle.has_pending_player_turn() || !self.history.is_empty())
     }
 
     pub fn method(&self) -> Method {
@@ -176,7 +178,7 @@ impl Game {
     }
 
     pub fn undo(&mut self, puzzle: &mut Puzzle) {
-        if !self.accepts_turns() {
+        if !self.can_undo(puzzle) {
             return;
         }
         if !puzzle.undo_pending() {
@@ -374,6 +376,10 @@ pub fn follow(
     }
 
     for TurnFinished { turn, by } in finished.read() {
+        // A layer from the previous board may settle while its replacement loads.
+        if game.phase == Phase::Preparing {
+            continue;
+        }
         match by {
             By::Player | By::Undo => {
                 if !turn.is_whole_cube() {
