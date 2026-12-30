@@ -36,7 +36,7 @@ const INPUTS: &[fn(&mut World)] = &[
     panel,
     pointer,
     #[cfg(feature = "script")]
-    |world| crate::script::run_line(world, "turns 0 R"),
+    |world| assert!(crate::script::run_line(world, "turns 0 R")),
 ];
 
 #[test]
@@ -124,5 +124,99 @@ fn replacing_a_drag_in_its_release_frame_drops_the_start_event() {
     let starts = session.get::<Messages<TurnBegan>>();
     assert_eq!(starts.get_cursor().read(starts).count(), 0);
     assert!(session.get::<Puzzle>().is_idle());
+    assert!(session.get::<Puzzle>().cube.is_solved());
+}
+
+#[test]
+fn about_blocks_every_input_including_the_frame_it_opens() {
+    for already_open in [false, true] {
+        for input in INPUTS {
+            let mut session = Session::new();
+            session.send(Action::About(true));
+            if already_open {
+                session.frame(16);
+            }
+            input(session.0.world_mut());
+            session.frame(300);
+            let accepted = session.get::<Messages<Accepted>>();
+            assert_eq!(accepted.get_cursor().read(accepted).count(), 0);
+            assert!(session.get::<Puzzle>().cube.is_solved());
+            assert!(session.get::<Puzzle>().is_idle());
+            session.send(Action::About(false));
+            session.turns("R");
+            session.settle();
+            assert_eq!(session.get::<Game>().session.moves(), 1);
+        }
+    }
+}
+
+#[test]
+fn the_strip_stays_on_the_first_turn_during_motion() {
+    let mut session = Session::new();
+    session.act(Action::Demo { sequence: "R U", yellow_up: false });
+    assert!(session.get::<Puzzle>().active().is_some());
+    assert_eq!(session.get::<Playback>().shown(), (0, 0));
+    assert_eq!(session.get::<Playback>().turns_done(), 0);
+}
+
+#[test]
+fn h_and_show_me_match_but_a_disabled_hint_cannot_demonstrate() {
+    for source in ["key", "show", "disabled"] {
+        let mut session = Session::new();
+        session.act(Action::Chapter(gameplay::ChapterId::at(1).unwrap()));
+        let mut receipts = session.get::<Messages<Accepted>>().get_cursor_current();
+        match source {
+            "key" => {
+                session.0.world_mut().write_message(KeyboardInput {
+                    key_code: KeyCode::KeyH,
+                    logical_key: Key::Character("h".into()),
+                    state: ButtonState::Pressed,
+                    text: None,
+                    repeat: false,
+                    window: Entity::PLACEHOLDER,
+                });
+            }
+            "show" => session.send(Action::ShowStep),
+            _ => session.send(Action::Hint),
+        }
+        session.frame(16);
+        let trace: Vec<_> = receipts.read(session.get::<Messages<Accepted>>()).copied().collect();
+        if source == "disabled" {
+            assert!(trace.is_empty());
+            assert!(!session.get::<Coach>().showing);
+        } else {
+            assert_eq!(trace, [Accepted(Command::ShowStep)]);
+            assert!(session.get::<Coach>().showing);
+        }
+    }
+}
+
+#[test]
+fn a_truncated_demo_stops_without_offering_review_of_an_invalid_plan() {
+    let mut session = Session::new();
+    session.act(Action::Demo { sequence: "R U", yellow_up: false });
+    session.0.world_mut().resource_mut::<Puzzle>().cube.apply("F".parse().unwrap());
+    session.settle();
+    assert!(!session.get::<Puzzle>().cube.is_solved());
+    assert!(!session.get::<Playback>().is_loaded());
+    assert_eq!(session.get::<Game>().phase(), Phase::Idle);
+    assert!(session.get::<Save>().boards.is_empty());
+}
+
+#[cfg(feature = "script")]
+#[test]
+fn until_idle_waits_between_last_settlement_and_first_worker_poll() {
+    let mut session = Session::new();
+    session.act(pattern("tetris"));
+    session.settle();
+    session.turns("R");
+    session.send(Action::Solve(Method::LayerByLayer));
+    session.frame(200);
+    assert!(session.get::<Puzzle>().is_idle());
+    assert!(!session.get::<Jobs>().is_busy());
+    assert!(matches!(session.get::<Game>().phase(), Phase::Computing(_)));
+    assert!(!crate::script::run_line(session.0.world_mut(), "until idle"));
+    session.settle();
+    assert!(crate::script::run_line(session.0.world_mut(), "until idle"));
     assert!(session.get::<Puzzle>().cube.is_solved());
 }

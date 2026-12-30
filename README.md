@@ -80,7 +80,7 @@ schema 2 and how older scores and tutorial progress are imported.
   Both [solvers](docs/solver.md) work without graphics. Compare their
   [performance](docs/performance.md) with
   `cargo run --locked --release -p cube --example bench`.
-- `crates/gameplay` owns [sessions, timing, eligibility and Undo](docs/gameplay.md).
+- `crates/gameplay` owns [commands, sessions, timing, eligibility, Undo and playback](docs/gameplay.md).
   Its transition tests run without a window or Bevy.
 - `crates/app` connects these rules to Bevy, the macOS window and local saves.
 - `art` has the Blender and sound scripts and what they produce, and the script

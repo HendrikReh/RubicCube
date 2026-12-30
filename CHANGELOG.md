@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Playback keeps the current instruction and highlighted pieces visible until the layer settles. Back shows the inverse move.
+- Buttons, shortcuts, committed drags and scripted turns now share the same gameplay checks. About blocks gameplay even in the frame it opens.
+- Setup and solver results are tied to the requested position and orientation. Late failures cannot interrupt a newer attempt.
+
 - A cancelled drag leaves the clock stopped. A committed drag counts from the start of the layer movement. Inspection uses its exact deadline even across a slow frame.
 - Undo follows the cube when a hint changes its orientation. Replacing the puzzle releases any pending sticker press.
 - A session now verifies each setup turn and the complete board before it can earn a score. Timing, score eligibility and Undo run in a portable gameplay crate.

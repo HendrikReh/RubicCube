@@ -42,6 +42,7 @@ pub enum Action {
     Setup(Setup),
     Solve(Method),
     Hint,
+    HintShortcut,
     /// The coach makes the turns of the current step.
     ShowStep,
     Replan,
@@ -128,7 +129,7 @@ pub fn shortcuts(
             },
             Key::Character(c) => match c.to_lowercase().as_str() {
                 "n" => Action::Setup(Setup::Random),
-                "h" => Action::Hint,
+                "h" => Action::HintShortcut,
                 letter => {
                     let symbol = match letter {
                         "r" | "l" | "u" | "d" | "f" | "b" | "m" | "e" | "s" => {
@@ -192,6 +193,7 @@ fn translate(
     puzzle: &mut Puzzle,
     screen: &mut Screen,
     game: &Game,
+    coach: &Coach,
     save: &mut Save,
     pace: &mut Pace,
     facts: &Facts,
@@ -209,7 +211,8 @@ fn translate(
             return Some(Command::Demo(Demo { sequence, yellow_up }));
         }
         Action::Solve(method) => return Some(Command::Solve(method)),
-        Action::Hint => return Some(Command::Hint),
+        Action::HintShortcut if coach.is_active() => return Some(Command::ShowStep),
+        Action::Hint | Action::HintShortcut => return Some(Command::Hint),
         Action::ShowStep => return Some(Command::ShowStep),
         Action::Replan => return Some(Command::Replan),
         Action::Undo => return Some(Command::Undo),
@@ -288,11 +291,23 @@ pub fn perform(
 ) {
     let mut drag = None;
     for &action in actions.read() {
+        // The modal can open earlier in this same batch, after key translation.
+        if screen.about && !matches!(action, Action::About(_) | Action::CopyReport) {
+            if matches!(action, Action::Release { .. }) {
+                puzzle.cancel_drag();
+            }
+            continue;
+        }
+        if action == Action::About(true) {
+            *hand = Hand::Free;
+            puzzle.cancel_drag();
+        }
         let Some(command) = translate(
             action,
             &mut puzzle,
             &mut screen,
             &game,
+            &coach,
             &mut save,
             &mut pace,
             &facts,
@@ -368,20 +383,19 @@ pub fn perform(
                     game.clear_presentation();
                 }
             }
-            Event::Paused => playback.playing = false,
-            Event::Resumed => playback.playing = true,
-            Event::StepForward => {
-                playback.playing = false;
-                playback.step_forward(&mut puzzle);
-            }
-            Event::StepBack => {
-                playback.playing = false;
-                playback.step_back(&mut puzzle);
-            }
+            // Pause and resume have already updated the session clock and phase.
+            Event::Paused | Event::Resumed => {}
+            Event::StepForward => playback.step_forward(&mut puzzle),
+            Event::StepBack => playback.step_back(&mut puzzle),
             Event::Queue(turn) => {
                 if let Action::Release { speed, since } = action {
                     puzzle.release(speed);
-                    drag = Some(TurnBegan { turn, by: By::Player, drag_start: Some(since) });
+                    drag = Some(TurnBegan {
+                        id: puzzle.active_id().expect("committed drag"),
+                        turn,
+                        by: By::Player,
+                        drag_start: Some(since),
+                    });
                 } else {
                     puzzle.push(turn, By::Player);
                 }
@@ -396,7 +410,7 @@ pub fn perform(
                 }
                 cube.apply_all(&inverse_sequence(&turns));
                 game.reset_view(&mut puzzle, &mut playback, cube);
-                playback.load_turns(turns, true);
+                playback.load_turns(turns);
             }
         }
         receipts.write(Accepted(command));

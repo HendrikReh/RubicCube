@@ -26,7 +26,9 @@ cancellation token. A worker gets a snapshot of the cube and returns its
 ticket with either a result or an error. It never writes to the live cube.
 
 Setup can replace a moving puzzle. A solve waits until the last player turn
-has settled before copying the cube. At each poll the adapter cancels work
+has settled before copying the cube. Scripted waits and headless tests check
+both pending operations and live workers, including the frame between that
+settlement and the first search poll. At each poll the adapter cancels work
 that no longer matches the current session, revision, frame or operation.
 If the new position still needs a solution, it starts again on that
 position. Stop and replacement discard the old handle and signal cancellation

@@ -129,7 +129,7 @@ impl Session {
                 self.deny(Reason::Hint);
                 Event::Hint
             }
-            Command::Hint | Command::ShowStep
+            Command::ShowStep
                 if c.coaching != Coaching::Off
                     && c.can_show
                     && self.accepts_turns()
@@ -156,7 +156,7 @@ impl Session {
                 return self.demonstrate(c.demo.ok_or(Rejected)?);
             }
             Command::PlayPause if c.loaded && !c.finished => {
-                if matches!(self.phase(), Phase::Playing(_) | Phase::Demo { paused: false }) {
+                if self.playing() {
                     self.pause(now)?;
                     Event::Paused
                 } else {

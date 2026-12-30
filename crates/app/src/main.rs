@@ -104,7 +104,7 @@ fn add_gameplay(app: &mut App, save: save::Save) {
                 // The cube moves, and everyone takes note.
                 (
                     puzzle::advance,
-                    playback::count_finished,
+                    playback::track_starts,
                     game::follow,
                     coach::watch,
                     coach::plan_step,
@@ -127,7 +127,6 @@ fn save_power(
     hand: Res<view::Hand>,
     game: Res<game::Game>,
     jobs: Res<game::Jobs>,
-    playback: Res<playback::Playback>,
     mut settings: ResMut<WinitSettings>,
     mut last_busy: Local<Duration>,
 ) {
@@ -137,7 +136,7 @@ fn save_power(
         || game.clock_runs()
         || matches!(game.phase(), game::Phase::Inspecting { .. } | game::Phase::Preparing)
         || jobs.is_busy()
-        || playback.playing
+        || game.session.playing()
         // Give meshes, fonts and shaders time to load.
         || time.elapsed() < Duration::from_secs(4);
     if busy {

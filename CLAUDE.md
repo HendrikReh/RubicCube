@@ -103,6 +103,9 @@ Bevy does not update then: scripts stall and screenshots are black.
     the solver, `turn.rs` turns and notation, `geometry.rs` axes and rotations.
   - `solver.rs` finds short solutions, `method.rs` explains a solve step by step.
 - `crates/gameplay` owns [session transitions, timing, eligibility and history](docs/gameplay.md).
+  It also owns command acceptance, request identity and the playback cursor.
+  The session phase alone selects automatic playback. The app schedules one
+  motion and acknowledges its ID on start and settlement.
   It depends on cube and runs without Bevy. See [testing](docs/testing.md)
   for seeded command replay and the isolated visual reference suite.
 - `crates/app` is the Bevy app. One frame runs in this order (see `main.rs`):

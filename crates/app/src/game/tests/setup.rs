@@ -112,7 +112,7 @@ fn replacement_search_cannot_adopt_the_stopped_solution() {
     assert!(matches!(session.get::<Game>().phase(), Phase::Computing(_)));
     session.run_jobs();
     session.frame(16);
-    assert!(!session.get::<Playback>().groups[0].text.is_empty());
+    assert!(!session.get::<Playback>().groups()[0].text.is_empty());
     session.settle();
     assert!(session.get::<Puzzle>().cube.is_solved());
 }

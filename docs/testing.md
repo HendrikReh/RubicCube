@@ -23,6 +23,25 @@ pending jobs. Prefer fixed patterns and check the actual cube and score board.
 Worker scheduling, OS-level cancellation and hardware performance need separate
 checks in an ordinary build.
 
+## Input and worker checks
+
+The [input tests](../crates/app/src/game/tests/input.rs) compare ordered
+receipts and motion using a logical key, a widget activation, a committed
+drag and, with the script feature, a script instruction. They also cover
+disabled input, the About dialog, H during coaching and the frame before a
+pending worker starts. The [lifecycle test](../crates/app/src/game/tests/lifecycle.rs)
+runs a human solve, a computer solve, a demo and a lesson in one app instance.
+
+```sh
+cargo test --locked -p rubiccube --features script game::tests::input
+cargo test --locked -p rubiccube thousand_setup_cancellations -- --ignored
+```
+
+The cancellation run alternates two fixed patterns and replaces each request
+either before execution or after the result is ready. It checks the signal
+on all 1,000 superseded jobs and the final board. This controlled executor
+test measures correctness. Worker latency needs a separate hardware run.
+
 ## Cube properties
 
 Run `cargo test --locked -p cube --test properties`. The [property tests](../crates/cube/tests/properties.rs)
@@ -81,6 +100,14 @@ Allow one level out of 255 for rounding. A larger difference anywhere fails.
 Investigate and inspect changes before accepting a new baseline. For an
 approved refresh, encode each PNG using `cwebp -lossless -exact -m 3` and
 compare the resulting WebP directory with the source captures again.
+
+The archived playback image at each scale shows the pre-migration cursor.
+At the scripted capture point the fifth turn, U′, is still moving. With
+settlement-based playback the counter reads “Turn 4 of 8” and U′ stays
+highlighted. The archive reads “Turn 5 of 8” and highlights F′. Comparing
+against the original archive therefore reports two differences. Inspect
+both strips and compare repeat captures with each other at the same
+tolerance. No other scene should differ.
 
 ## Gameplay transitions
 

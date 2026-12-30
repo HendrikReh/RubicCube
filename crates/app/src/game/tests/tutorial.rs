@@ -39,7 +39,7 @@ fn queued_turns_in_one_frame_complete_the_chapter_once() {
 
 #[test]
 fn hint_keeps_the_first_chapter_playable() {
-    for action in [Action::Hint, Action::ShowStep] {
+    for action in [Action::HintShortcut, Action::ShowStep] {
         let mut session = Session::new();
         session.act(Action::Chapter(gameplay::ChapterId::at(0).expect("known chapter")));
         look_around(&mut session);
@@ -58,7 +58,7 @@ fn hint_keeps_the_first_chapter_playable() {
 
 #[test]
 fn demonstrations_require_a_turn_to_show() {
-    for action in [Action::ShowStep, Action::Hint] {
+    for action in [Action::ShowStep, Action::HintShortcut] {
         let mut session = Session::new();
         session.act(Action::Chapter(gameplay::ChapterId::at(0).expect("known chapter")));
         session.act(action);

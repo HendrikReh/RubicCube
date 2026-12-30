@@ -147,8 +147,12 @@ pub fn pointer(
     mut puzzle: ResMut<Puzzle>,
     mut view: ResMut<View>,
     coach: Res<Coach>,
+    screen: Res<Screen>,
     mut actions: MessageWriter<Action>,
 ) {
+    if screen.about {
+        return;
+    }
     let (camera, camera_transform) = *camera;
     let cursor = cursor.0;
 

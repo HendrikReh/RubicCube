@@ -99,6 +99,11 @@ impl Session {
         !self.attempt.eligible() && self.setup.board().is_some()
     }
 
+    /// Automatic playback is a phase property. A paused motion may still settle.
+    pub fn playing(&self) -> bool {
+        matches!(self.phase, Phase::Playing(_) | Phase::Demo { paused: false })
+    }
+
     pub fn accepts_turns(&self) -> bool {
         matches!(
             self.phase,

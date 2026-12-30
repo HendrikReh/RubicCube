@@ -1,6 +1,8 @@
 //! Test the same update chain as the windowed app, one controlled frame at a time.
 
 mod input;
+mod lifecycle;
+mod playback;
 mod setup;
 mod solving;
 mod transitions;
@@ -70,12 +72,11 @@ impl Session {
         for _ in 0..5000 {
             self.run_jobs();
             self.frame(16);
-            if self.get::<Puzzle>().is_idle()
-                && !self.get::<Jobs>().is_busy()
-                && !matches!(self.get::<Game>().phase(), Phase::Computing(_))
-                && !self.get::<Playback>().playing
-                && !self.get::<Coach>().showing
-            {
+            if self.get::<Game>().settled(
+                self.get::<Puzzle>(),
+                self.get::<Jobs>(),
+                self.get::<Coach>(),
+            ) {
                 return;
             }
         }

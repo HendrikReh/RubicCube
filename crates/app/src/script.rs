@@ -25,7 +25,6 @@
 
 use crate::coach::Coach;
 use crate::game::{Game, Jobs};
-use crate::playback::Playback;
 use crate::puzzle::Puzzle;
 use crate::save::Save;
 use bevy::input::ButtonState;
@@ -154,9 +153,10 @@ struct Script {
 }
 
 #[cfg(test)]
-pub fn run_line(world: &mut World, line: &str) {
+pub fn run_line(world: &mut World, line: &str) -> bool {
     let mut script = Script { commands: [line.to_owned()].into(), ..default() };
     step(world, &mut script, 0.0);
+    script.commands.is_empty()
 }
 
 struct Drag {
@@ -217,10 +217,11 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
         "wait" | "sleep" => script.wait = number(0).expect("seconds"),
         "until" => {
             let left = number(1).unwrap_or(30.0);
-            let idle = world.resource::<Puzzle>().is_idle()
-                && !world.resource::<Jobs>().is_busy()
-                && !world.resource::<Playback>().playing
-                && !world.resource::<Coach>().showing;
+            let idle = world.resource::<Game>().settled(
+                world.resource::<Puzzle>(),
+                world.resource::<Jobs>(),
+                world.resource::<Coach>(),
+            );
             if !idle {
                 assert!(left > 0.0, "still busy");
                 script.commands.push_front(format!("until idle {}", left - 0.05));

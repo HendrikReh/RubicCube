@@ -33,24 +33,32 @@ pub struct Started {
 /// The renderer keeps the active ID and interpolates its angle independently.
 #[derive(Default)]
 pub struct History {
-    waiting: VecDeque<(Turn, By)>,
+    waiting: VecDeque<(TurnId, Turn, By)>,
     active: Option<Started>,
     committed: Vec<Turn>,
     sequence: u64,
 }
 
 impl History {
-    pub fn push(&mut self, turn: Turn, by: By) {
-        self.waiting.push_back((turn, by));
+    /// Assign identity before the renderer starts. A replacement or Undo can
+    /// drop the intent, but its ID is never reused for a different motion.
+    pub fn push(&mut self, turn: Turn, by: By) -> TurnId {
+        let id = self.reserve();
+        self.waiting.push_back((id, turn, by));
+        id
     }
 
     pub fn waiting(&self) -> usize {
         self.waiting.len()
     }
 
-    fn start(&mut self, turn: Turn, by: By) -> Started {
+    fn reserve(&mut self) -> TurnId {
         self.sequence = self.sequence.checked_add(1).expect("turn counter exhausted");
-        let started = Started { id: TurnId(self.sequence), turn, by, detached: false };
+        TurnId(self.sequence)
+    }
+
+    fn start(&mut self, id: TurnId, turn: Turn, by: By) -> Started {
+        let started = Started { id, turn, by, detached: false };
         self.active = Some(started);
         started
     }
@@ -59,14 +67,17 @@ impl History {
         if self.active.is_some() {
             return None;
         }
-        let (turn, by) = self.waiting.pop_front()?;
-        Some(self.start(turn, by))
+        let (id, turn, by) = self.waiting.pop_front()?;
+        Some(self.start(id, turn, by))
     }
 
     /// The pointer already owns the layers when a drag commits. Keys buffered
     /// while the pointer was down must wait for that turn to finish.
     pub fn begin_drag(&mut self, turn: Turn) -> Option<TurnId> {
-        self.active.is_none().then(|| self.start(turn, By::Player).id)
+        self.active.is_none().then(|| {
+            let id = self.reserve();
+            self.start(id, turn, By::Player).id
+        })
     }
 
     /// Only the current motion can settle, and only once.
@@ -80,7 +91,7 @@ impl History {
             let by = turn.turn.rotation();
             self.rename(&by);
             // Hiding a hint can reserve a reversal before its rotation settles.
-            for (queued, source) in &mut self.waiting {
+            for (_, queued, source) in &mut self.waiting {
                 if *source == By::Undo {
                     *queued = queued.rotated(&by);
                 }
@@ -90,7 +101,7 @@ impl History {
     }
 
     fn queued_player(&self) -> Option<usize> {
-        self.waiting.iter().rposition(|(_, by)| *by == By::Player)
+        self.waiting.iter().rposition(|(_, _, by)| *by == By::Player)
     }
 
     fn moving_player(&self) -> bool {
@@ -108,7 +119,9 @@ impl History {
         } else if self.moving_player() {
             let active = self.active.as_mut().expect("moving player");
             active.by = By::Undo;
-            self.waiting.push_front((active.turn.inverse(), By::Undo));
+            let inverse = active.turn.inverse();
+            let id = self.reserve();
+            self.waiting.push_front((id, inverse, By::Undo));
         } else if let Some(turn) = self.committed.pop() {
             self.push(turn.inverse(), By::Undo);
         } else {
@@ -123,13 +136,16 @@ impl History {
 
     /// Stop keeps inverses already taken out of history.
     pub fn stop_queue(&mut self) {
-        self.waiting.retain(|(_, by)| *by == By::Undo);
+        self.waiting.retain(|(_, _, by)| *by == By::Undo);
     }
 
+    /// Abandon the old attempt without snapping a moving layer back. Stop
+    /// keeps accepted reversals, but a former playback turn must not be
+    /// reported to the replacement session as a coach turn.
     pub fn forget_history(&mut self) {
         self.committed.clear();
         if let Some(active) = &mut self.active
-            && active.by == By::Player
+            && active.by != By::Undo
         {
             active.detached = true;
         }

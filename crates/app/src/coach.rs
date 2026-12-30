@@ -217,7 +217,7 @@ pub fn watch(
         finished.clear();
         return;
     };
-    for TurnFinished { turn, by } in finished.read() {
+    for TurnFinished { turn, by, .. } in finished.read() {
         if *by == By::Setup || coach.finished.is_some() {
             continue;
         }

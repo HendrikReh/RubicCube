@@ -76,6 +76,17 @@ impl Game {
     pub fn reading(&self) -> Duration {
         self.session.elapsed(self.now)
     }
+    /// A solver can still be waiting for the last player turn when the worker
+    /// slot is empty. Scripts and headless tests must wait across that frame.
+    #[cfg(any(test, feature = "script"))]
+    pub fn settled(&self, puzzle: &Puzzle, jobs: &Jobs, coach: &Coach) -> bool {
+        puzzle.is_idle()
+            && !jobs.is_busy()
+            && Work::pending(&self.session).is_none()
+            && !self.session.playing()
+            && !coach.showing
+    }
+
     pub fn clock_runs(&self) -> bool {
         self.session.running()
     }
@@ -245,12 +256,12 @@ fn publish(
             return Ok(());
         }
         (Work::Solve(Method::Shortest), Found::Turns(turns, thinking)) => {
-            candidate.load_turns(turns, true);
+            candidate.load_turns(turns);
             thinking
         }
         (Work::Solve(Method::LayerByLayer), Found::Steps(steps, thinking)) => {
             method::validate_plan(&puzzle.cube, &steps)?;
-            candidate.load_plan(steps, true);
+            candidate.load_plan(steps);
             thinking
         }
         _ => return Err(SolveError::InvalidSolution),
@@ -325,11 +336,19 @@ pub fn follow(
         }
     }
 
-    for TurnFinished { turn, by } in finished.read() {
+    for TurnFinished { id, turn, by } in finished.read() {
         let result = match by {
             By::Setup => game.session.setup_turn(*turn),
-            By::Player | By::Undo => game.session.player_turn(*turn),
+            By::Player | By::Undo => {
+                if playback.is_loaded() {
+                    playback.clear();
+                }
+                game.session.player_turn(*turn)
+            }
             By::Computer if playback.is_loaded() => {
+                if !playback.finish(*id) {
+                    continue;
+                }
                 game.session.playback_turn(playback.turns_done() as u32)
             }
             // Coach actions are untimed and never belong to the player's history.
@@ -359,6 +378,10 @@ pub fn follow(
         Phase::Solving if puzzle.cube.is_solved() => {}
         Phase::Playing(_) | Phase::Paused(_) if playback.is_finished() => {}
         Phase::Demo { .. } if playback.is_finished() => {
+            if !puzzle.cube.is_solved() {
+                warn!("Discarding a demonstration that ended on an unsolved cube");
+                playback.clear();
+            }
             game.abandon();
             return;
         }

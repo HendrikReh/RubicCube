@@ -490,20 +490,28 @@ fn strip_content(coach: &Coach, playback: &Playback, game: &Game) -> StripConten
     let done = playback.shown().1;
     let turns = content.turns.iter().enumerate();
     StripContent {
-        chips: turns.map(|(i, &t)| (t, state(i, done))).collect(),
+        chips: turns
+            .map(|(i, &turn)| {
+                if i == done && playback.reversing() {
+                    (turn.inverse(), Chip::TakeBack)
+                } else {
+                    (turn, state(i, done))
+                }
+            })
+            .collect(),
         controls: true,
-        play_label: match (playback.is_finished(), playback.playing, &game.phase()) {
+        play_label: match (playback.is_finished(), game.session.playing(), &game.phase()) {
             (true, _, Phase::Idle) => "Again",
             // A finished solve can only be looked at again step by step.
             (true, ..) => "",
             (_, true, _) => "Pause",
             _ => "Play",
         },
-        progress: if playback.groups.len() > 1 {
+        progress: if playback.groups().len() > 1 {
             format!(
                 "Step {} of {}, turn {} of {}",
                 group + 1,
-                playback.groups.len(),
+                playback.groups().len(),
                 playback.turns_done(),
                 playback.turns_total()
             )
@@ -578,6 +586,22 @@ fn set_text(text: &mut Mut<Text>, value: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_reverse_chip_names_the_inverse_without_decrementing_early() {
+        let mut playback = Playback::default();
+        playback.load_turns(cube::parse_sequence("R U").unwrap());
+        let mut history = gameplay::History::default();
+        let id = playback.schedule(&mut history, gameplay::Direction::Forward).unwrap();
+        assert!(playback.begin(history.begin_next().unwrap().id));
+        assert!(history.settle(id).is_some());
+        assert!(playback.finish(id));
+        playback.schedule(&mut history, gameplay::Direction::Back).unwrap();
+        let strip = strip_content(&Coach::default(), &playback, &Game::default());
+        assert_eq!(strip.progress, "Turn 1 of 2");
+        assert_eq!(strip.chips[0].0, "R'".parse().unwrap());
+        assert!(strip.chips[0].1 == Chip::TakeBack);
+    }
 
     #[test]
     fn digits_split_the_time() {

@@ -10,6 +10,7 @@ use std::f32::consts::FRAC_PI_2;
 /// A turn has started to move.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct TurnBegan {
+    pub id: TurnId,
     pub drag_start: Option<std::time::Duration>,
     pub turn: Turn,
     pub by: By,
@@ -18,6 +19,7 @@ pub struct TurnBegan {
 /// A turn has come to rest and is part of the cube's state.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct TurnFinished {
+    pub id: TurnId,
     pub turn: Turn,
     pub by: By,
 }
@@ -69,6 +71,19 @@ pub struct Puzzle {
 impl Puzzle {
     pub fn active(&self) -> Option<&Active> {
         self.active.as_ref()
+    }
+
+    pub fn active_id(&self) -> Option<TurnId> {
+        match self.active?.motion {
+            Motion::Settling { id, .. } => id,
+            Motion::Held => None,
+        }
+    }
+
+    pub fn schedule(&mut self, playback: &mut gameplay::Playback, direction: gameplay::Direction) {
+        if self.is_idle() {
+            playback.schedule(&mut self.history, direction);
+        }
     }
 
     /// Nothing is moving and nothing is waiting to move.
@@ -238,7 +253,7 @@ pub fn advance(
                     id: Some(started.id),
                 },
             });
-            began.write(TurnBegan { turn, by, drag_start: None });
+            began.write(TurnBegan { id: started.id, turn, by, drag_start: None });
         }
         let active = puzzle.active.as_mut().expect("set above");
         let Motion::Settling { from, to, time, duration, id } = &mut active.motion else {
@@ -257,7 +272,7 @@ pub fn advance(
         if let Some(settled) = id.and_then(|id| puzzle.history.settle(id)) {
             puzzle.cube.apply(settled.turn);
             if !settled.detached {
-                finished.write(TurnFinished { turn: settled.turn, by: settled.by });
+                finished.write(TurnFinished { id: settled.id, turn: settled.turn, by: settled.by });
             }
         }
     }

@@ -35,6 +35,8 @@ continuous angle of a held layer remain in Bevy.
 | Learn sequence, Space, arrows or playback controls | Demo, PlayPause, Forward, Back | Start or replay a demo, pause, resume or step |
 | Reset, Stop, Escape | Reset or Stop | Replace the board, abandon work or hide a hint |
 
+While About is open only Close and Copy details respond. The H shortcut
+requests Show me when a coach is active. The Hint button stays disabled then.
 The adapter takes a fresh snapshot of motion, teaching and playback for each
 command. The panel uses the same queries. Dispatch updates the session and
 returns one typed effect. The app applies it before reading another action.
@@ -157,3 +159,22 @@ history on subsequent requests. A held drag cannot be undone. Setup, coach
 and playback turns never enter player history. When the view or coach rotates
 the cube, previous player moves are renamed into the current frame.
 See [testing](testing.md) for command replay and the visual controls.
+
+## Playback acknowledgements
+
+[Playback](../crates/gameplay/src/playback.rs) schedules one instruction at
+a time. History reserves its ID when queueing it. The matching `TurnBegan`
+makes it active. After Puzzle applies the turn, `TurnFinished` with that ID
+commits it once. A duplicate or out-of-order acknowledgement leaves the
+cursor and move count unchanged. A short animation can start and finish in
+one frame, so Bevy processes starts before completions.
+
+The strip, explanation and highlighted pieces all follow the moving
+instruction. Back selects the previous non-empty group when needed and
+shows the inverse while it moves. The completed count changes only at rest.
+Whole-cube rotations advance the sequence without counting as moves.
+The session phase alone selects automatic playback.
+Pausing allows the current motion to finish. Stop discards the plan and
+leaves the cube in free play. The layer finishes visually without delivering
+a completion to the replacement session. A computer solve still
+needs the [final live board check](solver.md) before recording a result.
