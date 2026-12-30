@@ -22,3 +22,27 @@ collects the results. Use `settle` for bounded playback to rest, including any
 pending jobs. Prefer fixed patterns and check the actual cube and score board.
 Worker scheduling, OS-level cancellation and hardware performance need separate
 checks in an ordinary build.
+
+## Cube properties
+
+Run `cargo test --locked -p cube --test properties`. The [property tests](../crates/cube/tests/properties.rs)
+generate the 24 orientations by closing quarter turns under composition. They
+check the order of every named move in every frame, then compare the spatial
+cube with compact composition after each turn. The compact model tracks the
+centre frame separately because slices and wide turns can change it. Every named
+pattern also goes through the inverse and orientation checks.
+
+The generator uses the locked version of `fastrand` to draw 1–48 turns from
+54 face, slice, wide and whole-cube moves. Each decimal seed generates one
+sequence. The suite runs the [saved seeds](../crates/cube/tests/property-seeds.txt)
+and seeds 0 through 63. Replay a single case with
+
+```sh
+RUBIC_SEED=47303 cargo test --locked -p cube --test properties generated_sequences
+```
+
+On failure the test repeatedly removes one turn while retaining the same failure
+category. It prints the seed and reduced notation, and appends them to the
+seed file when writable. Keep that line with the fix. On a read-only checkout,
+copy the printed line without the `RUBIC_SEED=` prefix. The notation after
+`#` remains useful if the generator changes.
