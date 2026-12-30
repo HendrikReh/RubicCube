@@ -1,6 +1,7 @@
 //! Test the same update chain as the windowed app, one controlled frame at a time.
 
 mod computer;
+mod frame;
 mod input;
 mod lifecycle;
 mod playback;

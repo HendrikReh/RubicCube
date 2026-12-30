@@ -37,7 +37,13 @@ impl Plugin for SoundPlugin {
     }
 }
 
+#[cfg(test)]
+pub fn test_output(app: &mut App) {
+    app.init_resource::<Sounds>().add_systems(PostUpdate, play);
+}
+
 #[derive(Resource)]
+#[cfg_attr(test, derive(Default))]
 struct Sounds {
     turns: [Handle<AudioSource>; 5],
     rotate: Handle<AudioSource>,
