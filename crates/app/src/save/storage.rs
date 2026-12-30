@@ -40,6 +40,15 @@ pub(super) struct Writer {
     original: Option<Vec<u8>>,
 }
 
+impl Drop for Writer {
+    fn drop(&mut self) {
+        // An inherited duplicate can outlive our descriptor while another
+        // thread launches a process. Release ownership at writer shutdown.
+        // Closing the file still provides the fallback on a failed unlock.
+        let _ = self.lock.unlock();
+    }
+}
+
 fn sibling(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
@@ -261,4 +270,21 @@ impl Writer {
         }
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn dropping_writer_releases_lock_even_with_a_transient_duplicate() {
+    super::tests::with_save_file(|path| {
+        let writer = Writer::acquire(path).unwrap();
+        // Another thread launching a process can transiently duplicate the
+        // open file description while the writer is shutting down.
+        let descriptor = writer.lock.try_clone().unwrap();
+        assert_eq!(Writer::acquire(path).unwrap_err(), Problem::Locked);
+        drop(writer);
+        let next = Writer::acquire(path).unwrap();
+        drop(descriptor);
+        assert_eq!(Writer::acquire(path).unwrap_err(), Problem::Locked);
+        drop(next);
+    });
 }
