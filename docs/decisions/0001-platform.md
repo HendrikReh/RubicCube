@@ -10,7 +10,7 @@ The desktop app relies on Metal, macOS system fonts and window behaviour. The ma
 
 ## Decision
 
-Target a polished, offline 3×3×3 app for Apple silicon Macs. Keep the M1 as the performance baseline. Test the minimum OS claimed by the bundle before distribution. Keep the existing visual identity. Future training modes and timed challenges use the same cube model.
+Target a polished, offline 3×3×3 app for Apple silicon Macs. Prioritise the local Mac16,11 with Apple M4 Pro for the first production release. Retain the M1 compiler target for compatibility. Test the minimum OS claimed by the bundle before distribution. Keep the existing visual identity. Future training modes and timed challenges use the same cube model.
 
 Confine paths, clipboard, fonts, system information, lifecycle and power management to app adapters. Keep the scheduler hint behind a small platform boundary. It requests a preference and cannot promise a particular CPU core. Make unsafe preconditions and failure paths reviewable. The portable crates must build without macOS frameworks.
 

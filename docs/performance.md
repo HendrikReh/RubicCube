@@ -4,8 +4,9 @@ The original revision is `daeb8687327ad30f6740d5145aa35d4139e8f22f`.
 The measurement host was a Mac16,11 with an Apple M4 Pro, ten performance
 cores, four efficiency cores, 20 GPU cores and 64 GiB of memory. It ran
 macOS 27.3 (26C62) with Metal 4 on a 3840 × 2160 display at 60 Hz.
-No M1 measurements were available. The [M1 objectives](decisions/0010-performance.md)
-remain unverified on that reference hardware.
+This Mac is the priority test target for the first production release.
+Run the [performance checks](decisions/0010-performance.md) locally on a quiet
+machine. The M1 compiler target remains in place. M1 performance is unverified.
 
 All builds used native arm64 Homebrew rustc 1.100.1 (20ddd0171), LLVM 23.1.8
 and Cargo 1.100.1 (3acc79c0c). The locked release profile uses opt-level 3,

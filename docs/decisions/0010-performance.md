@@ -10,7 +10,7 @@ The 200-position release benchmark at daeb868 averaged 18.77 moves at 100 ms and
 
 ## Decision
 
-Use the M1 as a reference machine. Report exact device, macOS, toolchain, revision, flags, seeds, sample size, warm-up and variability. Compare like hardware. Measure cold and warm startup, both solver budgets, random and practice generation, frame-time distribution, memory, idle energy, UI rebuilds and cancellation latency. Record median, P95 and P99 where meaningful.
+Run first-release measurements locally on the [Mac16,11 with Apple M4 Pro](../performance.md). Report M1 measurements separately when available. Report exact device, macOS, toolchain, revision, flags, seeds, sample size, warm-up and variability. Compare like hardware. Measure cold and warm startup, both solver budgets, random and practice generation, frame-time distribution, memory, idle energy, UI rebuilds and cancellation latency. Record median, P95 and P99 where meaningful.
 
 | Measure | Initial objective |
 |---|---|
