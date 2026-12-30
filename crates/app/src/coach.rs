@@ -304,7 +304,14 @@ pub fn plan_step(
         Mode::Hint if !coach.text.is_empty() => coach.stop(),
         Mode::Hint | Mode::Solve { .. } => {
             if coach.plan.is_empty() {
-                coach.plan = guided_plan(&puzzle.cube).into();
+                match guided_plan(&puzzle.cube) {
+                    Ok(steps) => coach.plan = steps.into(),
+                    Err(error) => {
+                        warn!("Could not plan this step: {error}");
+                        coach.stop();
+                        return;
+                    }
+                }
             }
             let step = coach.plan.pop_front();
             if let (Some(before), Mode::Solve { until }) = (coach.stage, mode)
@@ -350,9 +357,9 @@ fn finish_chapter(chapter: usize, coach: &mut Coach, save: &mut Save) {
 
 /// The plan with every step asking for actual turns. Steps that only pick the
 /// cube up differently are joined with the one that follows.
-fn guided_plan(cube: &Cube) -> Vec<Step> {
+fn guided_plan(cube: &Cube) -> Result<Vec<Step>, cube::SolveError> {
     let mut plan: Vec<Step> = Vec::new();
-    for step in method::plan(cube) {
+    for step in method::plan(cube, &cube::Cancellation::default())? {
         match plan.last_mut() {
             Some(last) if last.turns.iter().all(|t| t.is_whole_cube()) => {
                 *last = Step {
@@ -365,7 +372,7 @@ fn guided_plan(cube: &Cube) -> Vec<Step> {
             _ => plan.push(step),
         }
     }
-    plan
+    Ok(plan)
 }
 
 /// Makes the turns of the step while the coach is showing it.
@@ -461,7 +468,7 @@ mod tests {
                 })
                 .collect();
             let mut cube = Cube::from_sequence(&turns);
-            for step in guided_plan(&cube) {
+            for step in guided_plan(&cube).unwrap() {
                 assert!(step.turns.iter().any(|t| !t.is_whole_cube()));
                 let rotations = step.turns.iter().take_while(|t| t.is_whole_cube()).count();
                 assert!(step.turns[rotations..].iter().all(|t| !t.is_whole_cube()));

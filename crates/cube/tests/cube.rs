@@ -112,7 +112,7 @@ fn solver_solves_anything_held_any_way() {
     let limits = Limits { target: 22, time: Duration::from_millis(50) };
     for _ in 0..150 {
         let mut c = Cube::from_sequence(&random_turns(&mut rng, 40));
-        let solution = SOLVER.solve(&c, limits);
+        let solution = SOLVER.solve(&c, limits, &Cancellation::default()).unwrap();
         assert!(solution.turns.len() <= 24, "{}", solution.turns.len());
         c.apply_all(&solution.turns);
         assert!(c.is_solved());
@@ -123,7 +123,7 @@ fn solver_solves_anything_held_any_way() {
 fn solver_finds_short_solutions_for_short_scrambles() {
     let limits = Limits { target: 0, time: Duration::from_secs(2) };
     for (s, most) in [("", 0), ("R", 1), ("x y", 0), ("R U F'", 3), ("U2 D2 F2 B2 L2 R2", 6)] {
-        let solution = SOLVER.solve(&cube(s), limits);
+        let solution = SOLVER.solve(&cube(s), limits, &Cancellation::default()).unwrap();
         assert!(solution.turns.len() <= most, "{s}: {}", format_sequence(&solution.turns));
     }
 }
@@ -131,8 +131,8 @@ fn solver_finds_short_solutions_for_short_scrambles() {
 #[test]
 fn random_scrambles_differ_and_are_long() {
     let mut rng = fastrand::Rng::with_seed(3);
-    let a = SOLVER.random_scramble(&mut rng);
-    let b = SOLVER.random_scramble(&mut rng);
+    let a = SOLVER.random_scramble(&mut rng, &Cancellation::default()).unwrap();
+    let b = SOLVER.random_scramble(&mut rng, &Cancellation::default()).unwrap();
     assert_ne!(a, b);
     assert!(a.len() >= 14 && a.len() <= 24, "{}", a.len());
     assert!(!Cube::from_sequence(&a).is_solved());
@@ -187,7 +187,70 @@ fn easy_positions_get_short_solutions() {
     for (id, turns) in [("tetris", 8), ("checkerboard", 6), ("six-spots", 8)] {
         let pattern = cube::patterns::by_id(id).expect(id);
         let start = Cube::from_sequence(&pattern.turns());
-        let solution = solver.solve(&start, limits);
+        let solution = solver.solve(&start, limits, &Cancellation::default()).unwrap();
         assert!(solution.turns.len() <= turns, "{id}: {}", format_sequence(&solution.turns));
+    }
+}
+
+#[test]
+fn oversized_soft_budget_can_finish_by_target() {
+    let limits = Limits { target: 1, time: Duration::MAX };
+    let solution = SOLVER.solve(&cube("R"), limits, &Cancellation::default()).unwrap();
+    assert_eq!(solution.turns, seq("R'"));
+}
+
+#[test]
+fn cancellation_precedes_work_and_even_a_solved_input() {
+    let token = Cancellation::default();
+    let worker = token.clone();
+    token.cancel();
+    assert_eq!(
+        SOLVER.solve(&Cube::solved(), Limits::default(), &worker).unwrap_err(),
+        SolveError::Cancelled
+    );
+    let mut rng = fastrand::Rng::with_seed(73);
+    let mut expected = rng.clone();
+    assert_eq!(SOLVER.random_scramble(&mut rng, &worker), Err(SolveError::Cancelled));
+    assert_eq!(rng.u64(..), expected.u64(..));
+}
+
+#[test]
+fn validation_rejects_another_frame_and_empty_answers() {
+    let c = cube("R");
+    let solution = Solution { turns: seq("R'"), elapsed: Duration::ZERO };
+    assert_eq!(solution.validate(&c), Ok(()));
+    assert_eq!(
+        solution.validate(&c.reoriented(&Rot::quarter_turns(Axis::Y, 1))),
+        Err(SolveError::InvalidSolution)
+    );
+    let empty = Solution { turns: Vec::new(), elapsed: Duration::ZERO };
+    assert_eq!(empty.validate(&c), Err(SolveError::InvalidSolution));
+    assert_eq!(empty.validate(&cube("x")), Ok(()));
+}
+
+#[test]
+fn seeded_search_replays_in_all_frames_even_with_zero_budget() {
+    let mut rng = fastrand::Rng::with_seed(735);
+    let mut frames = vec![Rot::IDENTITY];
+    let mut i = 0;
+    while i < frames.len() {
+        for axis in Axis::ALL {
+            let r = Rot::quarter_turns(axis, 1).after(&frames[i]);
+            if !frames.contains(&r) {
+                frames.push(r);
+            }
+        }
+        i += 1;
+    }
+    assert_eq!(frames.len(), 24);
+    let limits = Limits { target: 0, time: Duration::ZERO };
+    let cancel = Cancellation::default();
+    for _ in 0..2 {
+        let cube = Cube::from_sequence(&random_turns(&mut rng, 40));
+        for by in &frames {
+            let held = cube.reoriented(by);
+            let solution = SOLVER.solve(&held, limits, &cancel).unwrap();
+            assert_eq!(solution.validate(&held), Ok(()));
+        }
     }
 }

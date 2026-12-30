@@ -8,6 +8,7 @@
 //! inverted. They share the best length found so far, so every improvement in
 //! one tightens the pruning in all the others.
 
+use crate::contract::{Cancellation, SolveError};
 use crate::cubie::{CubieCube, FACE_TURNS, turn_of};
 use crate::geometry::{Axis, Rot};
 use crate::spatial::Cube;
@@ -50,6 +51,15 @@ pub struct Solution {
     /// Face turns in the frame of the cube that was passed in.
     pub turns: Vec<Turn>,
     pub elapsed: Duration,
+}
+
+impl Solution {
+    /// Replay in the caller's coordinate frame, including any initial rotation.
+    pub fn validate(&self, cube: &Cube) -> Result<(), SolveError> {
+        let mut replay = cube.clone();
+        replay.apply_all(&self.turns);
+        if replay.is_solved() { Ok(()) } else { Err(SolveError::InvalidSolution) }
+    }
 }
 
 /// Move and pruning tables. Building them takes a fraction of a second in an
@@ -117,24 +127,50 @@ impl Solver {
 
     /// Solves a cube held in any orientation. The turns are named in the frame
     /// the cube is held in, so they can be applied to it directly.
-    pub fn solve(&self, cube: &Cube, limits: Limits) -> Solution {
+    ///
+    /// The budget is soft. Cancellation interrupts both phases even while
+    /// looking for the first solution and discards any provisional answer.
+    pub fn solve(
+        &self,
+        cube: &Cube,
+        limits: Limits,
+        cancel: &Cancellation,
+    ) -> Result<Solution, SolveError> {
+        cancel.check()?;
         let held = cube.orientation();
-        let mut solution = self.solve_normalized(&cube.normalized(), limits);
+        let mut solution = self.solve_normalized(&cube.normalized(), limits, cancel)?;
         for turn in &mut solution.turns {
             *turn = turn.rotated(&held);
         }
-        solution
+        solution.validate(cube)?;
+        cancel.check()?;
+        Ok(solution)
     }
 
     /// Turns that take a solved cube to a uniformly random position.
-    pub fn random_scramble(&self, rng: &mut fastrand::Rng) -> Vec<Turn> {
+    pub fn random_scramble(
+        &self,
+        rng: &mut fastrand::Rng,
+        cancel: &Cancellation,
+    ) -> Result<Vec<Turn>, SolveError> {
+        cancel.check()?;
         let position = CubieCube::random(rng);
         let limits = Limits { target: 21, time: Duration::from_millis(100) };
         let views = [(position, Rot::IDENTITY, false), (position.inverse(), Rot::IDENTITY, true)];
-        inverse_sequence(&self.search(&views, limits))
+        let turns = inverse_sequence(&self.search(&views, limits, cancel)?);
+        if CubieCube::from_cube(&Cube::from_sequence(&turns)) != position {
+            return Err(SolveError::InvalidSolution);
+        }
+        cancel.check()?;
+        Ok(turns)
     }
 
-    fn solve_normalized(&self, cube: &Cube, limits: Limits) -> Solution {
+    fn solve_normalized(
+        &self,
+        cube: &Cube,
+        limits: Limits,
+        cancel: &Cancellation,
+    ) -> Result<Solution, SolveError> {
         let started = Instant::now();
         // A third of a turn about the long diagonal maps U→R→F→U.
         let step = Rot::quarter_turns(Axis::X, 1).after(&Rot::quarter_turns(Axis::Y, 1));
@@ -146,18 +182,18 @@ impl Solver {
             views.push((position.inverse(), by, true));
             by = step.after(&by);
         }
-        let turns = self.search(&views, limits);
-        Solution { turns, elapsed: started.elapsed() }
+        let turns = self.search(&views, limits, cancel)?;
+        Ok(Solution { turns, elapsed: started.elapsed() })
     }
 
-    fn search(&self, views: &[(CubieCube, Rot, bool)], limits: Limits) -> Vec<Turn> {
-        let shared = Shared {
-            best: AtomicU8::new(NO_SOLUTION),
-            stop: AtomicBool::new(false),
-            turns: Mutex::new(Vec::new()),
-            target: limits.target,
-            deadline: Instant::now() + limits.time,
-        };
+    fn search(
+        &self,
+        views: &[(CubieCube, Rot, bool)],
+        limits: Limits,
+        cancel: &Cancellation,
+    ) -> Result<Vec<Turn>, SolveError> {
+        cancel.check()?;
+        let shared = Shared::new(limits, cancel);
         std::thread::scope(|scope| {
             for (position, by, inverted) in views {
                 let shared = &shared;
@@ -167,7 +203,11 @@ impl Solver {
                 });
             }
         });
-        shared.turns.into_inner().expect("no worker panicked")
+        cancel.check()?;
+        if shared.best.into_inner() == NO_SOLUTION {
+            return Err(SolveError::Exhausted);
+        }
+        Ok(shared.turns.into_inner().expect("no worker panicked"))
     }
 }
 
@@ -192,8 +232,22 @@ struct Shared {
     best: AtomicU8,
     stop: AtomicBool,
     turns: Mutex<Vec<Turn>>,
-    target: u8,
-    deadline: Instant,
+    limits: Limits,
+    started: Instant,
+    cancel: Cancellation,
+}
+
+impl Shared {
+    fn new(limits: Limits, cancel: &Cancellation) -> Self {
+        Self {
+            best: AtomicU8::new(NO_SOLUTION),
+            stop: AtomicBool::new(false),
+            turns: Mutex::new(Vec::new()),
+            limits,
+            started: Instant::now(),
+            cancel: cancel.clone(),
+        }
+    }
 }
 
 struct Worker<'a> {
@@ -204,6 +258,8 @@ struct Worker<'a> {
     inverted: bool,
     path: [u8; 32],
     nodes: u32,
+    #[cfg(test)]
+    cancel_on_node: Option<u32>,
 }
 
 impl<'a> Worker<'a> {
@@ -214,7 +270,17 @@ impl<'a> Worker<'a> {
         by: Rot,
         inverted: bool,
     ) -> Self {
-        Worker { solver, shared, start, by, inverted, path: [0; 32], nodes: 0 }
+        Worker {
+            solver,
+            shared,
+            start,
+            by,
+            inverted,
+            path: [0; 32],
+            nodes: 0,
+            #[cfg(test)]
+            cancel_on_node: None,
+        }
     }
 
     fn run(&mut self) {
@@ -229,7 +295,25 @@ impl<'a> Worker<'a> {
     }
 
     fn stopped(&self) -> bool {
-        self.shared.stop.load(Relaxed)
+        self.shared.stop.load(Relaxed) || self.shared.cancel.is_cancelled()
+    }
+
+    #[inline]
+    fn stop_at_node(&mut self) -> bool {
+        self.nodes = self.nodes.wrapping_add(1);
+        #[cfg(test)]
+        if self.cancel_on_node == Some(self.nodes) {
+            self.shared.cancel.cancel();
+        }
+        // Check the cheaper stop flags at every node. Sample the clock
+        // occasionally, and only once we have a solution worth returning.
+        if self.nodes & 0x3ff == 0
+            && self.shared.best.load(Relaxed) != NO_SOLUTION
+            && self.shared.started.elapsed() >= self.shared.limits.time
+        {
+            self.shared.stop.store(true, Relaxed);
+        }
+        self.stopped()
     }
 
     #[inline]
@@ -242,20 +326,13 @@ impl<'a> Worker<'a> {
 
     /// Visits every path of exactly `len + left` turns into the subgroup.
     fn phase_1(&mut self, twist: u16, flip: u16, slice: u16, len: usize, left: u8) {
+        if self.stop_at_node() {
+            return;
+        }
         if left == 0 {
             if self.phase_1_distance(twist, flip, slice) == 0 {
                 self.phase_2_from(len);
             }
-            return;
-        }
-        self.nodes = self.nodes.wrapping_add(1);
-        if self.nodes & 0x3ff == 0
-            && self.shared.best.load(Relaxed) != NO_SOLUTION
-            && Instant::now() >= self.shared.deadline
-        {
-            self.shared.stop.store(true, Relaxed);
-        }
-        if self.stopped() {
             return;
         }
         for m in 0..18usize {
@@ -299,7 +376,7 @@ impl<'a> Worker<'a> {
         loop {
             let best = self.shared.best.load(Relaxed);
             let room = best.saturating_sub(len as u8 + 1).min(PHASE_2_MAX_DEPTH);
-            if best <= len as u8 || depth > room {
+            if best <= len as u8 || depth > room || self.stopped() {
                 return;
             }
             if self.phase_2(corners, edges, slice, len, depth) {
@@ -318,6 +395,9 @@ impl<'a> Worker<'a> {
     }
 
     fn phase_2(&mut self, corners: u16, edges: u16, slice: u16, len: usize, left: u8) -> bool {
+        if self.stop_at_node() {
+            return false;
+        }
         if left == 0 {
             return corners == 0 && edges == 0 && slice == 0;
         }
@@ -349,7 +429,7 @@ impl<'a> Worker<'a> {
             *turns = inverse_sequence(&turns);
         }
         self.shared.best.store(len as u8, Relaxed);
-        if len as u8 <= self.shared.target {
+        if len as u8 <= self.shared.limits.target {
             self.shared.stop.store(true, Relaxed);
         }
     }
@@ -538,6 +618,24 @@ fn distances<const M: usize>(a: &[[u16; M]], b: &[[u16; M]], goal: usize) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_interrupts_recursion_in_each_phase() {
+        let solver = Solver::new();
+        // U R needs a first-phase turn, while U is already in the subgroup.
+        for (start, depth) in [("U R", 1), ("U", 0)] {
+            let cube = Cube::from_sequence(&crate::parse_sequence(start).unwrap());
+            let position = CubieCube::from_cube(&cube);
+            let cancel = Cancellation::default();
+            let shared = Shared::new(Limits::default(), &cancel);
+            let mut worker = Worker::new(&solver, &shared, position, Rot::IDENTITY, false);
+            // The first recursive descent in each phase must see a cancellation.
+            worker.cancel_on_node = Some(if depth == 1 { 2 } else { 3 });
+            worker.phase_1(twist_of(&position), flip_of(&position), slice_of(&position), 0, depth);
+            assert!(cancel.is_cancelled(), "{start}");
+            assert_eq!(shared.best.load(Relaxed), NO_SOLUTION);
+        }
+    }
 
     #[test]
     fn coordinates_round_trip() {

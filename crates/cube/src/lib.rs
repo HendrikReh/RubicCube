@@ -7,6 +7,7 @@
 //! * [`method`] solves layer by layer like a person and explains each step.
 //! * [`patterns`] holds the named starting positions.
 
+mod contract;
 mod cubie;
 mod geometry;
 pub mod method;
@@ -15,6 +16,7 @@ mod solver;
 mod spatial;
 mod turn;
 
+pub use contract::{Cancellation, SolveError};
 pub use cubie::{CubieCube, InvalidState};
 pub use geometry::{Axis, Face, InvalidRotation, Rot, Vec3i, cell_of};
 pub use patterns::Pattern;

@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::time::Real;
 use cube::method::{self, Stage};
-use cube::{Cube, Limits, Pattern, Rot, Solver, Turn, inverse_sequence};
+use cube::{Cancellation, Cube, Limits, Pattern, Rot, SolveError, Solver, Turn, inverse_sequence};
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -206,8 +206,8 @@ impl Game {
 /// Work done off the main thread.
 #[derive(Resource, Default)]
 pub struct Jobs {
-    position: Option<Task<(Cube, Vec<Turn>)>>,
-    solution: Option<Task<Found>>,
+    position: Option<Job<(Cube, Vec<Turn>)>>,
+    solution: Option<Job<Found>>,
 }
 
 enum Found {
@@ -221,13 +221,35 @@ impl Jobs {
     }
 }
 
-fn spawn_job<T: Send + 'static>(job: impl Future<Output = T> + Send + 'static) -> Task<T> {
+// A task can be running synchronous CPU work when Bevy drops its future.
+// Signal the workers before releasing the task handle.
+struct Job<T> {
+    cancel: Cancellation,
+    task: Task<Result<T, SolveError>>,
+}
+
+impl<T> Drop for Job<T> {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
+}
+
+fn spawn_job<T: Send + 'static>(
+    work: impl FnOnce(&Cancellation) -> Result<T, SolveError> + Send + 'static,
+) -> Job<T> {
     let pool = AsyncComputeTaskPool::get();
+    let cancel = Cancellation::default();
+    let signal = cancel.clone();
+    let job = async move {
+        signal.check()?;
+        work(&signal)
+    };
     #[cfg(not(test))]
-    return pool.spawn(job);
+    let task = pool.spawn(job);
     // Headless tests explicitly tick this executor to control when results arrive.
     #[cfg(test)]
-    pool.spawn_local(job)
+    let task = pool.spawn_local(job);
+    Job { cancel, task }
 }
 
 pub fn warm_up_solver() {
@@ -237,22 +259,24 @@ pub fn warm_up_solver() {
 /// Works out a starting position; [`collect_jobs`] then has it set up.
 pub fn begin(setup: Setup, game: &mut Game, jobs: &mut Jobs) {
     jobs.solution = None;
-    jobs.position = Some(spawn_job(async move {
+    jobs.position = Some(spawn_job(move |cancel| {
         let mut rng = fastrand::Rng::new();
-        match setup {
+        Ok(match setup {
             Setup::Free => (Cube::solved(), Vec::new()),
-            Setup::Random => (Cube::solved(), SOLVER.random_scramble(&mut rng)),
+            Setup::Random => (Cube::solved(), SOLVER.random_scramble(&mut rng, cancel)?),
             Setup::Pattern(pattern) => (Cube::solved(), pattern.turns()),
             Setup::Practice { stage, .. } => {
-                let position = method::practice_position(stage, || {
-                    Cube::from_sequence(&SOLVER.random_scramble(&mut rng))
-                });
+                let position = method::practice_position(
+                    stage,
+                    || Ok(Cube::from_sequence(&SOLVER.random_scramble(&mut rng, cancel)?)),
+                    cancel,
+                )?;
                 let limits = Limits { target: 21, time: Duration::from_millis(100) };
-                let solution = SOLVER.solve(&position, limits);
+                let solution = SOLVER.solve(&position, limits, cancel)?;
                 let start = Cube::solved().reoriented(&position.orientation());
                 (start, inverse_sequence(&solution.turns))
             }
-        }
+        })
     }));
     *game = Game { setup, phase: Phase::Preparing, ..default() };
 }
@@ -283,10 +307,18 @@ pub fn collect_jobs(
     if game.phase != Phase::Preparing {
         jobs.position = None;
     } else if let Some(task) = &mut jobs.position
-        && let Some((start, turns)) = block_on(poll_once(task))
+        && let Some(result) = block_on(poll_once(&mut task.task))
     {
         jobs.position = None;
         playback.clear();
+        let (start, turns) = match result {
+            Ok(data) => data,
+            Err(error) => {
+                warn!("Setup stopped: {error}");
+                game.abandon();
+                return;
+            }
+        };
         puzzle.reset(start);
         for &turn in &turns {
             puzzle.push(turn, By::Setup);
@@ -298,28 +330,37 @@ pub fn collect_jobs(
     if game.phase == Phase::Computing && jobs.solution.is_none() && puzzle.is_idle() {
         let cube = puzzle.cube.clone();
         let method = game.method;
-        jobs.solution = Some(spawn_job(async move {
-            match method {
+        jobs.solution = Some(spawn_job(move |cancel| {
+            Ok(match method {
                 Method::Shortest => {
                     // Nobody minds a quarter of a second, so use it to the full.
                     let limits = Limits { target: 0, ..default() };
-                    let solution = SOLVER.solve(&cube, limits);
+                    let solution = SOLVER.solve(&cube, limits, cancel)?;
                     Found::Turns(solution.turns, solution.elapsed)
                 }
                 Method::LayerByLayer => {
                     let started = std::time::Instant::now();
-                    let steps = method::plan(&cube);
+                    let steps = method::plan(&cube, cancel)?;
                     Found::Steps(steps, started.elapsed())
                 }
-            }
+            })
         }));
     }
     if game.phase != Phase::Computing {
         jobs.solution = None;
     } else if let Some(task) = &mut jobs.solution
-        && let Some(found) = block_on(poll_once(task))
+        && let Some(result) = block_on(poll_once(&mut task.task))
     {
         jobs.solution = None;
+        let found = match result {
+            Ok(found) => found,
+            Err(error) => {
+                warn!("Solve stopped: {error}");
+                playback.clear();
+                game.abandon();
+                return;
+            }
+        };
         let thinking = match found {
             Found::Turns(turns, thinking) => {
                 playback.load_turns(turns, true);

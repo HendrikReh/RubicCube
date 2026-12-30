@@ -336,10 +336,23 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
             let wrong = wrong.parse().expect("a turn");
             world.resource_mut::<Puzzle>().push(wrong, crate::puzzle::By::Player);
         }
-        // Solves the cube through the game as if by hand, with the shortest way.
+        // Solves the cube through the game as if by hand, using a short solution.
         "solve" => {
             let cube = world.resource::<Puzzle>().cube.clone();
-            let turns = cube::Solver::new().solve(&cube, cube::Limits::default()).turns;
+            let result = cube::Solver::new().solve(
+                &cube,
+                cube::Limits::default(),
+                &cube::Cancellation::default(),
+            );
+            let turns = match result {
+                Ok(solution) if solution.turns.is_empty() => return,
+                Ok(solution) => solution.turns,
+                Err(error) => {
+                    error!("Script solve failed: {error}");
+                    world.write_message(AppExit::error());
+                    return;
+                }
+            };
             let pace = number(0).unwrap_or(0.0);
             script.commands.push_front(format!("turns {pace} {}", cube::format_sequence(&turns)));
             script.wait = 0.0;

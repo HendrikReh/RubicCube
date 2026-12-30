@@ -7,10 +7,20 @@ pub struct Pattern {
     /// Stable key used in saved high scores.
     pub id: &'static str,
     pub name: &'static str,
-    pub sequence: &'static str,
+    sequence: &'static str,
 }
 
 impl Pattern {
+    /// The built-in notation is read-only so `turns` can rely on its validity.
+    ///
+    /// ```compile_fail
+    /// let mut pattern = cube::patterns::PATTERNS[0];
+    /// pattern.sequence = "Q";
+    /// ```
+    pub const fn sequence(&self) -> &'static str {
+        self.sequence
+    }
+
     pub fn turns(&self) -> Vec<Turn> {
         parse_sequence(self.sequence).expect("built-in patterns are valid")
     }

@@ -7,6 +7,7 @@
 use crate::geometry::{Axis, Face, Face::*, Rot, Vec3i, known_cell as cell_of};
 use crate::spatial::{Cube, Cubie};
 use crate::turn::{Layers, Turn, parse_sequence};
+use crate::{Cancellation, SolveError};
 
 const WHITE: Face = U;
 const YELLOW: Face = D;
@@ -76,10 +77,11 @@ pub struct Step {
 }
 
 /// Every step from the given position to the solved cube.
-pub fn plan(cube: &Cube) -> Vec<Step> {
+pub fn plan(cube: &Cube, cancel: &Cancellation) -> Result<Vec<Step>, SolveError> {
+    cancel.check()?;
     let mut planner = Planner { cube: cube.clone(), steps: Vec::new() };
     if cube.is_solved() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     planner.hold_yellow_up();
     if let Some(turn_cube) = twisting_from(&planner.cube) {
@@ -87,13 +89,45 @@ pub fn plan(cube: &Cube) -> Vec<Step> {
             let text = "Hold the cube the way you did when you started twisting the corners.";
             planner.push(Stage::TwistCorners, text, &[], [turn]);
         }
-        planner.run(Stage::TwistCorners);
+        planner.run(Stage::TwistCorners, cancel)?;
     } else {
         for stage in Stage::ALL {
-            planner.run(stage);
+            planner.run(stage, cancel)?;
         }
     }
-    planner.steps
+    cancel.check()?;
+    validate_plan(cube, &planner.steps)?;
+    cancel.check()?;
+    Ok(planner.steps)
+}
+
+/// Check the structure of the lesson and replay every step in the requested frame.
+pub fn validate_plan(cube: &Cube, steps: &[Step]) -> Result<(), SolveError> {
+    let mut trial = cube.clone();
+    let mut previous = None;
+    for step in steps {
+        if step.turns.is_empty()
+            || step.text.trim().is_empty()
+            || step.focus.iter().any(|&cell| cube.cubie_at(cell).is_none())
+            || step.turns.iter().skip_while(|t| t.is_whole_cube()).any(|t| t.is_whole_cube())
+            || previous.is_some_and(|s| s > step.stage)
+            // A twisting round can temporarily disturb earlier layers. Within a
+            // stage use the planner's own completion test, not the first gap.
+            || if previous == Some(step.stage) {
+                is_done(&yellow_up(&trial), step.stage)
+            } else {
+                current_stage(&trial) != Some(step.stage)
+            }
+        {
+            return Err(SolveError::InvalidPlan);
+        }
+        trial.apply_all(&step.turns);
+        previous = Some(step.stage);
+    }
+    if !trial.is_solved() {
+        return Err(SolveError::InvalidPlan);
+    }
+    Ok(())
 }
 
 /// The first stage that still needs work, or `None` for a solved cube.
@@ -142,16 +176,24 @@ pub fn yellow_up(cube: &Cube) -> Cube {
 }
 
 /// A random position in which `stage` is the next one to work on.
-pub fn practice_position(stage: Stage, mut random_cube: impl FnMut() -> Cube) -> Cube {
-    loop {
-        let mut planner = Planner { cube: yellow_up(&random_cube()), steps: Vec::new() };
+pub fn practice_position(
+    stage: Stage,
+    mut random_cube: impl FnMut() -> Result<Cube, SolveError>,
+    cancel: &Cancellation,
+) -> Result<Cube, SolveError> {
+    // A caller can keep returning the same unsuitable position. Bound retries.
+    for _ in 0..128 {
+        cancel.check()?;
+        let mut planner = Planner { cube: yellow_up(&random_cube()?), steps: Vec::new() };
         for earlier in Stage::ALL.into_iter().take_while(|&s| s < stage) {
-            planner.run(earlier);
+            planner.run(earlier, cancel)?;
         }
+        cancel.check()?;
         if current_stage(&planner.cube) == Some(stage) {
-            return planner.cube;
+            return Ok(planner.cube);
         }
     }
+    Err(SolveError::Exhausted)
 }
 
 fn turn_to_yellow_up(cube: &Cube) -> Option<Turn> {
@@ -244,14 +286,15 @@ impl Planner {
         }
     }
 
-    fn run(&mut self, stage: Stage) {
+    fn run(&mut self, stage: Stage, cancel: &Cancellation) -> Result<(), SolveError> {
         // Each round makes progress; the bound only guards against a mistake.
         for _ in 0..40 {
+            cancel.check()?;
             if is_done(&self.cube, stage) {
-                return;
+                return Ok(());
             }
             match stage {
-                Stage::WhiteCross => self.white_cross(),
+                Stage::WhiteCross => self.white_cross(cancel)?,
                 Stage::WhiteCorners => self.white_corner(),
                 Stage::MiddleEdges => self.middle_edge(),
                 Stage::YellowCross => self.yellow_cross(),
@@ -260,7 +303,7 @@ impl Planner {
                 Stage::TwistCorners => self.twist_corners(),
             }
         }
-        debug_assert!(false, "stage {stage:?} did not finish:\n{}", self.cube);
+        Err(SolveError::Exhausted)
     }
 
     /// Turns the whole cube so that the slot between two centres is in front on
@@ -274,13 +317,13 @@ impl Planner {
     // --- 1. White cross ------------------------------------------------------
 
     /// Collect the white edges around the yellow centre, then drop them down.
-    fn white_cross(&mut self) {
+    fn white_cross(&mut self, cancel: &Cancellation) -> Result<(), SolveError> {
         let raised = |cube: &Cube, side| cube.known_piece(&[WHITE, side]).direction_of(WHITE) == U;
         let waiting = SIDES
             .into_iter()
             .find(|&s| !raised(&self.cube, s) && !is_home(&self.cube, &[WHITE, s]));
         if waiting.is_some() {
-            return self.raise_white_edge();
+            return self.raise_white_edge(cancel);
         }
 
         let (side, to_centre) = SIDES
@@ -311,9 +354,10 @@ impl Planner {
         };
         let turns = [whole(turn_cube), top(to_centre), Turn::face(F, 2)];
         self.push(Stage::WhiteCross, text, &[&[WHITE, side]], turns.into_iter().flatten());
+        Ok(())
     }
 
-    fn raise_white_edge(&mut self) {
+    fn raise_white_edge(&mut self, cancel: &Cancellation) -> Result<(), SolveError> {
         let edges = SIDES.map(|s| *self.cube.known_piece(&[WHITE, s]));
         let centres = SIDES.map(|s| self.cube.center_direction(s));
         let settled = |edges: &[Cubie; 4]| -> [bool; 4] {
@@ -329,8 +373,14 @@ impl Planner {
             (0..4).all(|i| now[i] || !before[i]) && now != before
         };
         let mut path = Vec::new();
-        let found = (1..=7).any(|depth| search_edges(&edges, depth, &goal, &mut path));
-        assert!(found, "a white edge can always be raised");
+        for depth in 1..=7 {
+            if search_edges(&edges, depth, &goal, &mut path, cancel)? {
+                break;
+            }
+        }
+        if path.is_empty() {
+            return Err(SolveError::Exhausted);
+        }
 
         let mut after = edges;
         for turn in &path {
@@ -363,6 +413,7 @@ impl Planner {
             format!("Bring the white-{color} edge straight to its place next to the white centre.")
         };
         self.push(Stage::WhiteCross, text, &[&[WHITE, side]], turns);
+        Ok(())
     }
 
     // --- 2. White corners ----------------------------------------------------
@@ -705,9 +756,11 @@ fn search_edges(
     left: usize,
     goal: &impl Fn(&[Cubie; 4]) -> bool,
     path: &mut Vec<Turn>,
-) -> bool {
+    cancel: &Cancellation,
+) -> Result<bool, SolveError> {
+    cancel.check()?;
     if left == 0 {
-        return goal(edges);
+        return Ok(goal(edges));
     }
     for face in [F, R, U, D, L, B] {
         let layer = Turn::face(face, 1).expect("quarter turn");
@@ -722,11 +775,11 @@ fn search_edges(
                 continue;
             }
             path.push(turn);
-            if search_edges(&next, left - 1, goal, path) {
-                return true;
+            if search_edges(&next, left - 1, goal, path, cancel)? {
+                return Ok(true);
             }
             path.pop();
         }
     }
-    false
+    Ok(false)
 }
