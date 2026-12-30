@@ -328,6 +328,12 @@ pub fn collect_jobs(
                 thinking
             }
         };
+        if !playback.solves(&puzzle.cube) {
+            warn!("Discarding a solution that does not solve the current cube");
+            playback.clear();
+            game.abandon();
+            return;
+        }
         game.thinking = Some(thinking);
         game.phase = Phase::Computer;
     }
@@ -338,7 +344,7 @@ pub fn follow(
     time: Res<Time<Real>>,
     hand: Res<Hand>,
     puzzle: Res<Puzzle>,
-    playback: Res<Playback>,
+    mut playback: ResMut<Playback>,
     mut finished: MessageReader<TurnFinished>,
     mut began: MessageReader<TurnBegan>,
     mut game: ResMut<Game>,
@@ -418,6 +424,12 @@ pub fn follow(
             finish(SolvedBy::Human, &mut game, &mut save, &mut sounds);
         }
         Phase::Computer if playback.is_finished() && puzzle.is_idle() => {
+            if !puzzle.cube.is_solved() {
+                warn!("Playback ended before the cube was solved");
+                playback.clear();
+                game.abandon();
+                return;
+            }
             let solver = match game.method {
                 Method::Shortest => SolvedBy::Shortest,
                 Method::LayerByLayer => SolvedBy::LayerByLayer,

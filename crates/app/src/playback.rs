@@ -2,7 +2,7 @@
 
 use crate::puzzle::{By, Puzzle, TurnFinished};
 use bevy::prelude::*;
-use cube::{Rot, Turn, Vec3i, method};
+use cube::{Cube, Rot, Turn, Vec3i, method};
 
 /// Turns that belong together, with an explanation if there is one.
 #[derive(Clone, Debug, Default)]
@@ -77,6 +77,15 @@ impl Playback {
             }
             _ => (self.group, self.turn),
         }
+    }
+
+    /// Check a newly loaded solution before it can move the displayed cube.
+    pub fn solves(&self, cube: &Cube) -> bool {
+        let mut result = cube.clone();
+        for &turn in self.all_turns() {
+            result.apply(turn);
+        }
+        result.is_solved()
     }
 
     pub fn turns_total(&self) -> usize {

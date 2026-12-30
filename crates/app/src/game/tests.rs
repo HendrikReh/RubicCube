@@ -1,6 +1,7 @@
 //! Test the same update chain as the windowed app, one controlled frame at a time.
 
 mod setup;
+mod solving;
 
 use super::*;
 use crate::actions::Action;

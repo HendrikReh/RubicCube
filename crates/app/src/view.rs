@@ -5,7 +5,7 @@
 
 use crate::actions::Screen;
 use crate::coach::Coach;
-use crate::game::Game;
+use crate::game::{Game, Phase};
 use crate::playback::Playback;
 use crate::puzzle::{By, Puzzle, TurnBegan, axis_vector};
 use crate::scene::{CubeRoot, MainCamera};
@@ -354,7 +354,10 @@ pub fn settle(
         view.lift = view.lift.lerp(lift, glide);
     }
 
-    let may_rename = view.home.is_none()
+    // A pending solution uses the names of the faces at the start of the search.
+    // Once loaded, playback.rename can keep it in sync with the view again.
+    let may_rename = game.phase != Phase::Computing
+        && view.home.is_none()
         && !coach.is_active()
         && puzzle.is_idle()
         && !matches!(*hand, Hand::OnSticker { .. } | Hand::Turning { .. });
