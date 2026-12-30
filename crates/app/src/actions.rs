@@ -222,7 +222,12 @@ pub fn perform(
                 playback.clear();
                 puzzle.clear_queue();
                 screen.demo = None;
-                if guided || matches!(game.phase, Phase::Computing | Phase::Computer) {
+                if guided
+                    || matches!(
+                        game.phase,
+                        Phase::Preparing | Phase::Mixing | Phase::Computing | Phase::Computer
+                    )
+                {
                     game.abandon();
                 }
             }

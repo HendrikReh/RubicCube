@@ -277,7 +277,10 @@ pub fn collect_jobs(
     mut puzzle: ResMut<Puzzle>,
     mut playback: ResMut<Playback>,
 ) {
-    if let Some(task) = &mut jobs.position
+    // A reset, lesson or demo can replace setup before its worker returns.
+    if game.phase != Phase::Preparing {
+        jobs.position = None;
+    } else if let Some(task) = &mut jobs.position
         && let Some((start, turns)) = block_on(poll_once(task))
     {
         jobs.position = None;
