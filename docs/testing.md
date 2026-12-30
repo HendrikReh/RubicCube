@@ -4,12 +4,21 @@ Run `cargo test --locked -p rubiccube game::tests` from the workspace.
 For a linked checkout, use its own target directory. The full suite is
 `cargo test --locked --workspace`.
 
-The fixture in [game/tests.rs](../crates/app/src/game/tests.rs) drives the same
-ordered systems as the windowed app, starting with keyboard shortcuts. Send
-Bevy `KeyboardInput` messages in one frame to check the order of turns and Undo.
-The fixture supplies
-an in-memory save and a camera without a window. It does not exercise OS input,
-rendering or sound output.
+The fixture in [game/tests.rs](../crates/app/src/game/tests.rs) installs
+the same [frame plugins](architecture.md) as the windowed app, with
+ambiguous Update accesses treated as errors. Send Bevy `KeyboardInput`
+messages in one frame to check the order of turns and Undo. The fixture
+supplies an in-memory save and a camera without a window.
+
+The [frame tests](../crates/app/src/game/tests/frame.rs) can attach the
+pointer plugin with a projected 800 × 800 camera or count audio player
+entities using empty sample handles. The tests trace receipts, starts,
+settlements and moves, including a held drag interrupted by focus loss
+and three turns completed in one frame. They also check orbit return and
+the idle update modes. The [scene tests](../crates/app/src/scene.rs)
+exercise viewport changes and reflection filter retirement. Use local
+window runs for GPU, OS event-loop and shutdown checks. Script audio
+is muted, so player counts verify requests only.
 
 Use `send` to queue an action and `frame(ms)` to advance the animation and real-time
 clocks together. `act` combines these with a 16 ms frame. `turns` queues a whole

@@ -21,6 +21,9 @@ use bevy::render::render_resource::BlendState;
 
 pub struct UiPlugin;
 
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct ProjectUi;
+
 /// Keeps the font loaded.
 ///
 /// Bevy finds system fonts by itself, but forgets their data as soon as no text
@@ -45,25 +48,30 @@ impl Plugin for UiPlugin {
                 Startup,
                 (load_font, camera, hud::spawn, panel::spawn, about::prepare).chain(),
             )
-            .add_systems(Update, widgets::send_scroll)
+            .add_systems(Update, widgets::send_scroll.in_set(crate::frame::Frame::Pointer))
+            .configure_sets(
+                PostUpdate,
+                ProjectUi
+                    // Bevy does not put Stack or visibility after Prepare.
+                    // Flush new widgets before all three to avoid one-frame gaps.
+                    .before(bevy::ui::UiSystems::Prepare)
+                    .before(bevy::ui::UiSystems::Stack)
+                    .before(VisibilitySystems::VisibilityPropagate),
+            )
             .add_systems(
                 PostUpdate,
                 (
                     panel::rebuild,
                     about::toggle,
-                    hud::update_strip,
-                    hud::update_timer,
-                    hud::update_labels,
+                    (hud::update_strip, hud::update_timer, hud::update_labels).chain(),
                 )
-                    .before(bevy::ui::UiSystems::Prepare)
-                    // Bevy puts neither of these after Prepare. Too late for them,
-                    // new widgets are drawn below the panel or not at all for
-                    // one frame, and the panel flickers.
-                    .before(bevy::ui::UiSystems::Stack)
-                    .before(VisibilitySystems::VisibilityPropagate),
+                    .in_set(ProjectUi),
             )
-            .add_systems(PostUpdate, widgets::paint.after(panel::rebuild).after(about::toggle))
-            .add_systems(PostUpdate, hud::report_size.after(bevy::ui::UiSystems::Layout));
+            .add_systems(PostUpdate, widgets::paint.after(ProjectUi))
+            .add_systems(
+                PostUpdate,
+                hud::report_size.after(bevy::ui::UiSystems::Layout).after(crate::scene::PlaceScene),
+            );
     }
 }
 

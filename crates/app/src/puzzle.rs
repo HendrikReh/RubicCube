@@ -241,7 +241,7 @@ fn duration(turn: Turn, by: By, waiting: usize, pace: &Pace) -> f32 {
 }
 
 /// Moves the active layers and starts the next waiting turn.
-pub fn advance(
+fn advance(
     time: Res<Time>,
     real: Res<Time<bevy::time::Real>>,
     pace: Res<Pace>,

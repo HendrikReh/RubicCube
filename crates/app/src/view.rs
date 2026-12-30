@@ -1,26 +1,27 @@
 //! The cube turns in front of a fixed camera so the studio reflections
 //! glide over the tiles. The gesture adapter owns pointer state.
 
+use crate::actions::{Screen, Tab};
 use crate::coach::Coach;
 use crate::frame::Frame;
-use crate::game::Game;
+use crate::game::{Game, Phase};
 use crate::input::Hand;
+use crate::lessons::Pieces;
 use crate::playback::Playback;
 use crate::puzzle::Puzzle;
-use crate::scene::MainCamera;
+use crate::scene::{Highlight, MainCamera};
 use bevy::prelude::*;
-use cube::{Axis, Rot};
+use cube::{Axis, Cube, Rot, Vec3i};
 use std::f32::consts::FRAC_PI_2;
 
 pub struct ViewPlugin;
 
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        use crate::{actions, scene};
         app.init_resource::<View>()
-            .init_resource::<scene::Highlight>()
-            .add_systems(Update, (actions::hold_still, settle).chain().in_set(Frame::View))
-            .add_systems(Update, actions::point_out.in_set(Frame::Presentation));
+            .init_resource::<Highlight>()
+            .add_systems(Update, (hold_still, settle).chain().in_set(Frame::View))
+            .add_systems(Update, point_out.in_set(Frame::Presentation));
     }
 }
 
@@ -116,7 +117,7 @@ impl Default for View {
 /// When the user has walked around far enough that another side is in front, the
 /// cube is renamed as if it had been picked up that way: F is always the side
 /// facing the viewer on the left, whatever its colour.
-pub fn settle(
+fn settle(
     time: Res<Time>,
     hand: Res<Hand>,
     mut view: ResMut<View>,
@@ -162,5 +163,64 @@ pub fn settle(
         let angle = quarters as f32 * FRAC_PI_2;
         view.yaw -= angle;
         view.target.x -= angle;
+    }
+}
+/// Lights up what the current explanation is about.
+fn point_out(
+    screen: Res<Screen>,
+    coach: Res<Coach>,
+    playback: Res<Playback>,
+    mut highlight: ResMut<Highlight>,
+) {
+    if !(screen.is_changed() || coach.is_changed() || playback.is_changed()) {
+        return;
+    }
+    let mut next = Highlight::default();
+    if coach.is_active() {
+        next.show_step(coach.focus());
+    } else if let Some(step) = playback.current().filter(|step| step.turn.is_some()) {
+        next.show_step(&step.group.focus);
+    } else if let (Tab::Learn, Some(pieces)) = (screen.tab, screen.pieces) {
+        let sides = match pieces {
+            Pieces::Centers => 1,
+            Pieces::Edges => 2,
+            Pieces::Corners => 3,
+        };
+        let cells: Vec<Vec3i> = Cube::solved()
+            .cubies()
+            .iter()
+            .map(cube::Cubie::home)
+            .filter(|home| home.iter().filter(|c| **c != 0).count() == sides)
+            .collect();
+        next.show(&cells);
+    }
+    highlight.set_if_neq(next);
+}
+
+/// Explanations say "in front" and "on the right", so the cube must not be left
+/// lying the other way round while one is on screen.
+fn hold_still(
+    screen: Res<Screen>,
+    coach: Res<Coach>,
+    playback: Res<Playback>,
+    game: Res<Game>,
+    mut view: ResMut<View>,
+) {
+    // A completed solution can still be reviewed with Back. Renaming its
+    // turns would leave references to "front" and "right" in the old frame.
+    let explaining = coach.is_active()
+        || playback.current().is_some_and(|step| !step.group.text.is_empty())
+        || (playback.is_loaded() && matches!(game.phase(), Phase::Idle | Phase::Demo { .. }))
+        || (matches!(screen.tab, Tab::Learn | Tab::Tutorial) && !game.clock_runs());
+    if !explaining {
+        if view.home.is_some() {
+            view.home = None;
+        }
+        return;
+    }
+    let home = if coach.is_active() { coach.side() } else { View::RIGHT };
+    if view.home != Some(home) {
+        view.home = Some(home);
+        view.look(home);
     }
 }

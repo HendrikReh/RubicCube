@@ -354,7 +354,7 @@ fn publish(
 
 /// Wait for the last player turn before taking the search snapshot. A setup
 /// replaces any old motion and can start immediately.
-pub fn collect_jobs(
+fn collect_jobs(
     time: Res<Time<Real>>,
     mut jobs: ResMut<Jobs>,
     mut game: ResMut<Game>,
@@ -383,7 +383,7 @@ pub fn collect_jobs(
 }
 
 /// Deliver motion acknowledgements in order, even when several settle together.
-pub fn follow(
+fn follow(
     time: Res<Time<Real>>,
     mut puzzle: ResMut<Puzzle>,
     mut playback: ResMut<Playback>,

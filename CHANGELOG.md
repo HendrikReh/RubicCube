@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Moving between displays with different pixel densities keeps the full panel width beside the cube.
 - Fast Shift and Command shortcuts now follow key order even when released in the same frame. Releasing and pressing again quickly no longer leaves a layer stuck.
 
 - Tutorial chapters and practice stages now keep separate results. Introductory lessons resume at task boundaries. Doing all the turns yourself earns Independent, which survives a later assisted attempt.

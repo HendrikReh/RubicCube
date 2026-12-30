@@ -263,3 +263,27 @@ fn held_shift_is_forgotten_when_bevy_releases_keys_on_focus_loss() {
         Some(&Action::Turn("U".parse().unwrap()))
     );
 }
+
+#[test]
+fn idle_window_wakes_for_motion_and_waits_before_sleeping_again() {
+    use bevy::winit::{UpdateMode, WinitSettings};
+    let mut session = Session::new();
+    session.0.init_resource::<WinitSettings>().add_plugins(crate::window::LifecyclePlugin);
+    let modes = |s: &Session, expected| {
+        let settings = s.get::<WinitSettings>();
+        assert_eq!(settings.focused_mode, expected);
+        assert_eq!(settings.unfocused_mode, expected);
+    };
+    let idle = UpdateMode::reactive_low_power(Duration::from_millis(500));
+    session.frame(3500);
+    modes(&session, UpdateMode::Continuous);
+    session.frame(1500);
+    modes(&session, idle);
+    session.turns("R");
+    session.frame(16);
+    modes(&session, UpdateMode::Continuous);
+    session.frame(399);
+    modes(&session, UpdateMode::Continuous);
+    session.frame(1);
+    modes(&session, idle);
+}

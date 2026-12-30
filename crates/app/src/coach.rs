@@ -51,7 +51,7 @@ fn play(cue: Option<Cue>, sounds: &mut MessageWriter<Sound>) {
     }
 }
 
-pub fn watch(
+fn watch(
     mut finished: MessageReader<TurnFinished>,
     mut coach: ResMut<Coach>,
     view: Res<View>,
@@ -71,7 +71,7 @@ pub fn watch(
     }
 }
 
-pub fn plan_step(
+fn plan_step(
     mut coach: ResMut<Coach>,
     mut puzzle: ResMut<Puzzle>,
     mut save: ResMut<Save>,
@@ -104,7 +104,7 @@ pub fn plan_step(
     }
 }
 
-pub fn show(coach: Res<Coach>, mut puzzle: ResMut<Puzzle>) {
+fn show(coach: Res<Coach>, mut puzzle: ResMut<Puzzle>) {
     if puzzle.is_idle()
         && let Some(turn) = coach.demonstration()
     {

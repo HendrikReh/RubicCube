@@ -2,20 +2,18 @@
 
 use crate::coach::{Coach, Finished};
 use crate::frame::Frame;
-use crate::game::{Game, Jobs, Method, Phase, Setup};
+use crate::game::{Game, Jobs, Method, Setup};
 use crate::input::Hand;
 use crate::lessons::{Pieces, TopicId};
 use crate::playback::Playback;
 use crate::puzzle::{By, Pace, Puzzle, TurnBegan};
 use crate::save::{Save, Speed};
-use crate::scene::Highlight;
 use crate::sound::Sound;
 use crate::ui::Facts;
-use crate::view::View;
 use bevy::prelude::*;
 use bevy::time::Real;
 use cube::method::{self, Stage};
-use cube::{Cube, Turn, Vec3i, inverse_sequence};
+use cube::{Cube, Turn, inverse_sequence};
 use gameplay::{BoardId, ChapterId, Command, Controls, Demo, Event};
 
 pub struct CommandPlugin;
@@ -219,7 +217,7 @@ fn translate(
     None
 }
 
-pub fn perform(
+fn perform(
     mut actions: MessageReader<Action>,
     time: Res<Time<Real>>,
     mut screen: ResMut<Screen>,
@@ -365,66 +363,6 @@ pub fn perform(
     }
     if let Some(start) = drag {
         began.write(start);
-    }
-}
-
-/// Lights up what the current explanation is about.
-pub fn point_out(
-    screen: Res<Screen>,
-    coach: Res<Coach>,
-    playback: Res<Playback>,
-    mut highlight: ResMut<Highlight>,
-) {
-    if !(screen.is_changed() || coach.is_changed() || playback.is_changed()) {
-        return;
-    }
-    let mut next = Highlight::default();
-    if coach.is_active() {
-        next.show_step(coach.focus());
-    } else if let Some(step) = playback.current().filter(|step| step.turn.is_some()) {
-        next.show_step(&step.group.focus);
-    } else if let (Tab::Learn, Some(pieces)) = (screen.tab, screen.pieces) {
-        let sides = match pieces {
-            Pieces::Centers => 1,
-            Pieces::Edges => 2,
-            Pieces::Corners => 3,
-        };
-        let cells: Vec<Vec3i> = Cube::solved()
-            .cubies()
-            .iter()
-            .map(cube::Cubie::home)
-            .filter(|home| home.iter().filter(|c| **c != 0).count() == sides)
-            .collect();
-        next.show(&cells);
-    }
-    highlight.set_if_neq(next);
-}
-
-/// Explanations say "in front" and "on the right", so the cube must not be left
-/// lying the other way round while one is on screen.
-pub fn hold_still(
-    screen: Res<Screen>,
-    coach: Res<Coach>,
-    playback: Res<Playback>,
-    game: Res<Game>,
-    mut view: ResMut<View>,
-) {
-    // A completed solution can still be reviewed with Back. Renaming its
-    // turns would leave references to "front" and "right" in the old frame.
-    let explaining = coach.is_active()
-        || playback.current().is_some_and(|step| !step.group.text.is_empty())
-        || (playback.is_loaded() && matches!(game.phase(), Phase::Idle | Phase::Demo { .. }))
-        || (matches!(screen.tab, Tab::Learn | Tab::Tutorial) && !game.clock_runs());
-    if !explaining {
-        if view.home.is_some() {
-            view.home = None;
-        }
-        return;
-    }
-    let home = if coach.is_active() { coach.side() } else { View::RIGHT };
-    if view.home != Some(home) {
-        view.home = Some(home);
-        view.look(home);
     }
 }
 

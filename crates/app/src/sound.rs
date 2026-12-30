@@ -1,6 +1,6 @@
 //! Sound effects, synthesised by art/build_sounds.py.
 
-use crate::actions::{self, Accepted};
+use crate::actions::Accepted;
 use crate::frame::Frame;
 use crate::puzzle::{By, TurnBegan};
 use crate::save::Save;
@@ -25,8 +25,7 @@ pub struct FeedbackPlugin;
 
 impl Plugin for FeedbackPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<Sound>()
-            .add_systems(Update, taps.in_set(Frame::Commands).after(actions::perform));
+        app.add_message::<Sound>().add_systems(Update, taps.in_set(Frame::Feedback));
     }
 }
 

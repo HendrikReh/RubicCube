@@ -19,7 +19,8 @@ flowchart TD
     I["Interrupt · cancel lost drags"] --> P["Pointer · orbit, zoom, drag or release"]
     P --> K["Keyboard · ordered actions"]
     K --> C["Commands · apply each accepted effect"]
-    C --> J["Jobs · poll current requests"]
+    C --> T["Feedback · emit taps for receipts"]
+    T --> J["Jobs · poll current requests"]
     J --> L["Playback · schedule an instruction"]
     L --> D["Demonstration · queue a coach turn if idle"]
     D --> A["Animation · spend the frame budget"]
@@ -75,3 +76,37 @@ can also request a cue. SoundPlugin owns the embedded samples and consumes
 both streams in PostUpdate. One turn start selects one sample, even when
 several turns finish together. Muting drains both streams so enabling sound
 cannot replay old signals. Scripted runs use silent global volume.
+
+## Rendering and lifetime
+
+[LifecyclePlugin](../crates/app/src/window.rs) owns window lifetime, the macOS
+sleep sampler and idle power. Use a single 1280 × 820 logical window with a
+960 × 640 minimum and automatic vsync. Keep rendering through startup, user
+gestures, camera or layer motion, working jobs, playback and live clocks.
+After four seconds of startup and 400 ms of quiet, both focus states use
+reactive updates with a 500 ms wait. The script driver forces continuous
+updates except during its explicit sleep command.
+
+[ScenePlugin](../crates/app/src/scene.rs) reserves the panel width in physical
+pixels before hit testing, clamping each viewport dimension to at least one.
+Synchronise the cached camera scale with these dimensions. Otherwise Bevy's
+PostUpdate camera system rescales the already fitted viewport when moving
+between displays.
+The fixed camera sees the cube against a studio with a soft directional
+shadow and a precomputed cubemap. Filter the cubemap on a separate entity.
+The render world counts ready passes only with the filter present. The main
+world copies the light handles to the camera and retires the filter after
+six passes, keeping the camera light.
+
+[UiPlugin](../crates/app/src/ui/mod.rs) composites a full-window transparent
+camera over the scene with premultiplied alpha. Project the panel, About
+and HUD before UI preparation, stacking **and** visibility propagation.
+Preparation alone does not order the other two. Paint buttons after projection.
+PlaceScene publishes transforms before propagation. HUD coverage is measured
+after layout and placement and affects the next view update.
+
+Retain the loaded font and a clone of the macOS window handle for the
+process lifetime. The [platform inventory](platform.md) explains the glyph
+cache and main-thread shutdown hazards and the evidence required before
+removing either workaround. Repeat [visual comparisons](testing.md#deterministic-visual-references)
+at both scales after any change to these constraints.

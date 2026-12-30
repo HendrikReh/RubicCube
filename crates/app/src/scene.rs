@@ -34,6 +34,11 @@ const KEY_LIGHT: Vec3 = Vec3::new(-3.6, 10.0, 6.5);
 const REFLECTION_FACE: u32 = 256;
 static REFLECTIONS: &[u8] = include_bytes!("../assets/textures/studio.rgba16f");
 
+/// The camera consumes the previous layout. The HUD publishes its new
+/// coverage after placement for the next frame.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlaceScene;
+
 pub struct ScenePlugin;
 
 impl Plugin for ScenePlugin {
@@ -53,7 +58,9 @@ impl Plugin for ScenePlugin {
             )
             .add_systems(
                 PostUpdate,
-                (place_cube, apply_highlight).before(TransformSystems::Propagate),
+                (place_cube, apply_highlight)
+                    .in_set(PlaceScene)
+                    .before(TransformSystems::Propagate),
             );
         let runs = FilterRuns::default();
         app.insert_resource(runs.clone());
@@ -307,7 +314,16 @@ fn fit_viewport(
     mut camera: Single<&mut Camera, With<MainCamera>>,
 ) {
     let size = window.physical_size();
-    let panel = (theme::PANEL_WIDTH * window.scale_factor()) as u32;
+    let scale = window.scale_factor();
+    // This viewport is already in the new display's physical pixels. Bevy
+    // compares against the cached scale in PostUpdate and would otherwise
+    // multiply our fresh dimensions a second time on a scale-change event.
+    if camera.target_scaling_factor() != Some(scale)
+        && let Some(info) = &mut camera.computed.target_info
+    {
+        info.scale_factor = scale;
+    }
+    let panel = (theme::PANEL_WIDTH * scale) as u32;
     let physical_size = UVec2::new(size.x.saturating_sub(panel).max(1), size.y.max(1));
     if camera.viewport.as_ref().map(|v| v.physical_size) != Some(physical_size) {
         camera.viewport = Some(Viewport { physical_size, ..default() });
@@ -357,5 +373,76 @@ fn apply_highlight(
         let shown = highlight.0.as_ref().is_none_or(|set| set.contains(&tile.home));
         let set = if shown { &materials.normal } else { &materials.dimmed };
         material.set_if_neq(MeshMaterial3d(set[tile.color.index()].clone()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn viewport_reserves_logical_panel_width_across_resizes_and_scale_changes() {
+        use bevy::render::{camera::camera_system, texture::ManualTextureViews};
+        use bevy::window::{WindowCreated, WindowResized, WindowScaleFactorChanged};
+
+        let mut app = App::new();
+        app.add_message::<WindowCreated>()
+            .add_message::<WindowResized>()
+            .add_message::<WindowScaleFactorChanged>()
+            .add_message::<AssetEvent<Image>>()
+            .init_resource::<Assets<Image>>()
+            .init_resource::<ManualTextureViews>()
+            .add_systems(Update, fit_viewport)
+            .add_systems(PostUpdate, camera_system);
+        let camera =
+            app.world_mut().spawn((Camera::default(), Projection::default(), MainCamera)).id();
+        let primary = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();
+        for (width, height, scale) in [
+            (1280., 820., 1.),
+            (960., 640., 1.),
+            (960., 640., 2.),
+            (1280., 820., 2.),
+            (1280., 820., 1.),
+            (1., 1., 1.),
+        ] {
+            let mut window = app.world_mut().get_mut::<Window>(primary).unwrap();
+            let old = window.scale_factor();
+            window.resolution.set_scale_factor_override(Some(scale));
+            window.resolution.set(width, height);
+            if old != scale {
+                app.world_mut().write_message(WindowScaleFactorChanged {
+                    window: primary,
+                    scale_factor: f64::from(scale),
+                });
+            }
+            app.update();
+            let camera = app.world().get::<Camera>(camera).unwrap();
+            let expected = Vec2::new((width - theme::PANEL_WIDTH).max(1.), height);
+            assert_eq!(
+                camera.viewport.as_ref().unwrap().physical_size,
+                (expected * scale).as_uvec2()
+            );
+            assert_eq!(
+                camera.logical_viewport_rect().unwrap(),
+                Rect::from_corners(Vec2::ZERO, expected)
+            );
+        }
+    }
+
+    #[test]
+    fn camera_keeps_the_studio_light_after_the_filter_retires() {
+        let mut app = App::new();
+        app.init_resource::<FilterRuns>().add_systems(Update, use_reflections);
+        let camera = app.world_mut().spawn(MainCamera).id();
+        let filter = app
+            .world_mut()
+            .spawn((ReflectionFilter, EnvironmentMapLight { intensity: 920.0, ..default() }))
+            .id();
+        for runs in [0, 5, 6] {
+            app.world().resource::<FilterRuns>().0.store(runs, Ordering::Relaxed);
+            app.update();
+            assert_eq!(app.world().get::<EnvironmentMapLight>(camera).unwrap().intensity, 920.0);
+            assert_eq!(app.world().get::<ReflectionFilter>(filter).is_some(), runs < 6);
+        }
     }
 }

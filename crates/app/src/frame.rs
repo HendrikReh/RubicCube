@@ -10,6 +10,7 @@ pub enum Frame {
     Pointer,
     Keyboard,
     Commands,
+    Feedback,
     Jobs,
     Playback,
     Demonstration,
@@ -34,6 +35,7 @@ impl Plugin for FramePlugin {
                 Pointer,
                 Keyboard,
                 Commands,
+                Feedback,
                 // Stop and replacement commands invalidate ready work first.
                 Jobs,
                 Playback,
