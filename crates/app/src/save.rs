@@ -97,8 +97,8 @@ pub struct Save {
 }
 
 impl Save {
-    /// Reads the save file. A file that cannot be read is kept under another
-    /// name instead of being overwritten.
+    /// Keeps malformed data under another name. If reading or moving the file
+    /// fails, leave the save without a destination so later writes are disabled.
     pub fn load() -> Save {
         match std::env::home_dir() {
             Some(home) => Save::load_from(&home.join(FOLDER).join("save.json")),
@@ -108,15 +108,26 @@ impl Save {
 
     pub fn load_from(path: &Path) -> Save {
         let mut save = match std::fs::read(path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-                let aside = path.with_extension("unreadable.json");
-                warn!("{}: {error}; keeping it as {}", path.display(), aside.display());
-                if let Err(error) = std::fs::rename(path, &aside) {
-                    warn!("could not move it: {error}");
+            Ok(bytes) => match serde_json::from_slice(&bytes) {
+                Ok(save) => save,
+                Err(error) => {
+                    let aside = path.with_extension("unreadable.json");
+                    warn!("{}: {error}; keeping it as {}", path.display(), aside.display());
+                    // A plain rename could replace an earlier recovery copy.
+                    let moved =
+                        std::fs::hard_link(path, &aside).and_then(|()| std::fs::remove_file(path));
+                    if let Err(error) = moved {
+                        error!("could not move it: {error}. Saving is disabled");
+                        return Save::default();
+                    }
+                    Save::default()
                 }
-                Save::default()
-            }),
-            Err(_) => Save::default(),
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Save::default(),
+            Err(error) => {
+                error!("could not read {}: {error}. Saving is disabled", path.display());
+                return Save::default();
+            }
         };
         save.path = Some(path.to_owned());
         save
@@ -247,20 +258,71 @@ mod tests {
         assert_eq!(format_time(60.0), "1:00.00");
     }
 
+    fn with_save_file(test: impl FnOnce(&Path)) {
+        let folder = std::env::temp_dir().join(format!("rubiccube-test-{}", fastrand::u64(..)));
+        std::fs::create_dir(&folder).unwrap();
+        test(&folder.join("save.json"));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn failed_recovery_preserves_the_original_on_store() {
+        with_save_file(|path| {
+            std::fs::write(path, b"{ damaged").unwrap();
+            std::fs::create_dir(path.with_extension("unreadable.json")).unwrap();
+
+            let save = Save::load_from(path);
+            save.store();
+            assert_eq!(std::fs::read(path).unwrap(), b"{ damaged");
+        });
+    }
+
+    #[test]
+    fn read_error_disables_saving_even_if_the_path_becomes_writable() {
+        with_save_file(|path| {
+            // A directory gives a deterministic read error, even when running as root.
+            std::fs::create_dir(path).unwrap();
+            let save = Save::load_from(path);
+            std::fs::remove_dir(path).unwrap();
+            std::fs::write(path, b"{\"chapters\":3}").unwrap();
+
+            save.store();
+            assert_eq!(Save::load_from(path).chapters, 3);
+        });
+    }
+
+    #[test]
+    fn recovery_never_replaces_an_earlier_copy() {
+        with_save_file(|path| {
+            let aside = path.with_extension("unreadable.json");
+            std::fs::write(&aside, b"{ first").unwrap();
+            std::fs::write(path, b"{ second").unwrap();
+
+            Save::load_from(path).store();
+            assert_eq!(std::fs::read(aside).unwrap(), b"{ first");
+            assert_eq!(std::fs::read(path).unwrap(), b"{ second");
+        });
+    }
+
     #[test]
     fn save_file_round_trips_and_survives_damage() {
-        let folder = std::env::temp_dir().join(format!("rubiccube-test-{}", std::process::id()));
-        let path = folder.join("save.json");
-        let mut save = Save::load_from(&path);
-        save.settings.inspection = true;
-        save.record("random", entry(12.5));
-        let again = Save::load_from(&path);
-        assert!(again.settings.inspection);
-        assert_eq!(again.boards["random"].human, save.boards["random"].human);
+        with_save_file(|path| {
+            let mut save = Save::load_from(path);
+            save.settings.inspection = true;
+            save.record("random", entry(12.5));
+            let again = Save::load_from(path);
+            assert!(again.settings.inspection);
+            assert_eq!(again.boards["random"].human, save.boards["random"].human);
 
-        std::fs::write(&path, b"{ not json").unwrap();
-        assert!(Save::load_from(&path).boards.is_empty());
-        assert!(folder.join("save.unreadable.json").exists());
-        std::fs::remove_dir_all(folder).unwrap();
+            std::fs::write(path, b"{ not json").unwrap();
+            let mut recovered = Save::load_from(path);
+            assert!(recovered.boards.is_empty());
+            recovered.record("random", entry(14.0));
+            assert_eq!(Save::load_from(path).boards["random"].human, [entry(14.0)]);
+            assert_eq!(
+                std::fs::read(path.with_extension("unreadable.json")).unwrap(),
+                b"{ not json"
+            );
+        });
     }
 }

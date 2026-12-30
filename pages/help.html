@@ -50,6 +50,10 @@
     <h2>I hear nothing</h2>
     <p>Check whether the button at the bottom left of the panel says “Sound is on”, and whether the Mac itself is muted.</p>
 
+    <h2>My old scores have disappeared</h2>
+    <p>Quit the app. In the Finder choose Go, Go to Folder and enter <code>~/Library/Application Support/RubicCube</code>. If RubicCube found damaged data, it keeps the file as <code>save.unreadable.json</code> and starts a fresh list.</p>
+    <p>If RubicCube cannot read the file or move it aside, it leaves your files alone and stops saving for that session. Copy the folder somewhere safe before restoring <code>save.json</code> from a backup. If you have an earlier <code>save.unreadable.json</code>, move it somewhere safe too before reopening the app.</p>
+
     <h2>I want to start again with empty scores</h2>
     <p>Quit the app. In the Finder choose Go, Go to Folder, enter <code>~/Library/Application Support/RubicCube</code> and move <code>save.json</code> to the Trash. This also resets the settings and the finished chapters.</p>
 
