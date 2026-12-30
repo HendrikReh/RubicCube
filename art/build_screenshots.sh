@@ -36,6 +36,8 @@ if [[ -z ${CONVERT_ONLY:-} ]]; then
     cargo build --release -p rubiccube --features script
     run play scores
     run boards scores
+    run tutorial scores
+    RUBIC_SCALE=1 run playback fresh
     run learn scores
     run patterns fresh
     run turns fresh
@@ -51,10 +53,10 @@ picture() {
 }
 
 mkdir -p "$out"
-for name in window hint solved shortest inspection scores earlier about coach mistake learn demo; do
+for name in window hint solved shortest inspection scores earlier about progress coach mistake learn demo; do
     picture $name $name
 done
-picture ${LAYERS:-layers-4} layers
+picture ${LAYERS:-final-turn} layers
 for name in centres edges corners; do
     picture $name $name 60 60 760 760 560
 done

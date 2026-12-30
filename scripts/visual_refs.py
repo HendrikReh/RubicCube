@@ -9,26 +9,30 @@ import subprocess
 import tempfile
 
 FIXTURES = Path(__file__).resolve().parents[1] / "art/screenshots"
-STEPS = FIXTURES / "reference.txt"
+SUITES = ("reference", "playback", "tutorial")
 SCALES = (1, 2)
 # Allow rounding by one level in an 8-bit channel, even at antialiased edges.
 MAX_DELTA = 1
 
 
-def expected_frames():
-    names = []
-    for line in STEPS.read_text().splitlines():
+def expected_frames(steps):
+    names = {}
+    size = (1280, 820)
+    for line in steps.read_text().splitlines():
         words = line.split()
+        if words and words[0] == "size":
+            size = int(words[1]), int(words[2])
         if words and words[0] == "shot":
             if len(words) != 2 or not re.fullmatch(r"[\w.-]+\.png", words[1]):
                 raise ValueError(f"expected a plain PNG name in {line!r}")
-            names.append(words[1])
-    if not names or len(names) != len(set(names)):
-        raise ValueError(f"{STEPS} must request unique screenshots")
+            if words[1] in names:
+                raise ValueError(f"duplicate screenshot in {steps}: {words[1]}")
+            names[words[1]] = size
+    if not names:
+        raise ValueError(f"{steps} must request screenshots")
     frames = {}
     for scale in SCALES:
-        for name in names:
-            w, h = (960, 640) if name == "minimum.png" else (1280, 820)
+        for name, (w, h) in names.items():
             frames[Path(f"{scale}x") / name] = f"PNG {w * scale}x{h * scale}"
     return frames
 
@@ -45,8 +49,8 @@ def validate(folder, frames):
             raise ValueError(f"{folder / path}: expected {expected}, got {actual}")
 
 
-def capture(app, out):
-    frames = expected_frames()
+def capture(app, out, steps):
+    frames = expected_frames(steps)
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         raise ValueError(f"choose an empty capture directory: {out}")
@@ -56,13 +60,13 @@ def capture(app, out):
         with tempfile.TemporaryDirectory() as home:
             save = shutil.copyfile(FIXTURES / "scores.json", Path(home) / "save.json")
             env = dict(os.environ, HOME=home, CFFIXED_USER_HOME=home,
-                       RUBIC_SAVE=str(save), RUBIC_SCRIPT=str(STEPS), RUBIC_SCALE=str(scale))
+                       RUBIC_SAVE=str(save), RUBIC_SCRIPT=str(steps), RUBIC_SCALE=str(scale))
             subprocess.run([app.resolve()], cwd=folder, env=env, check=True, timeout=300)
     validate(out, frames)
 
 
-def compare(first, second):
-    frames = expected_frames()
+def compare(first, second, steps):
+    frames = expected_frames(steps)
     # The committed references are lossless WebP. Live captures stay PNG.
     archived = any(first.rglob("*.webp"))
     originals = {p: p.with_suffix(".webp") if archived else p for p in frames}
@@ -95,11 +99,14 @@ def main():
     check = commands.add_parser("compare")
     check.add_argument("first", type=Path)
     check.add_argument("second", type=Path)
+    for command in (take, check):
+        command.add_argument("--suite", choices=SUITES, default="reference")
     args = parser.parse_args()
+    steps = FIXTURES / f"{args.suite}.txt"
     try:
         if args.command == "capture":
-            return capture(args.app, args.out)
-        return compare(args.first, args.second)
+            return capture(args.app, args.out, steps)
+        return compare(args.first, args.second, steps)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.error(str(error))
 

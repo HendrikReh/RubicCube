@@ -1,0 +1,33 @@
+# Run with RUBIC_SCALE=1 or 2 and a fresh in-memory session.
+# D gives two one-turn steps. Pause during z2, then use manual controls
+# for a repeatable frame inside each animation in both directions.
+wait 2
+scroll 1100 500 -350
+wait 0.6
+press "Slow"
+turns 0.2 D
+until idle 5
+press "Layer by layer"
+scroll 60 780 0
+wait 0.3
+key Space
+until idle 5
+wait 0.5
+shot boundary.png
+key Left
+wait 0.5
+shot reverse.png
+until idle 5
+key Right
+wait 0.7
+shot forward.png
+until idle 5
+key Right
+wait 0.25
+shot final-turn.png
+until idle 5
+key Left
+wait 0.25
+shot review.png
+wait 1
+quit

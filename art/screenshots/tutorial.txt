@@ -1,0 +1,18 @@
+# Use the scores fixture so each status is visible.
+wait 2
+press "Tutorial"
+scroll 60 780 0
+wait 0.6
+shot progress.png
+size 960 640
+wait 1
+shot small-chapters.png
+scroll 800 440 0
+wait 0.3
+scroll 800 440 -860
+wait 0.3
+scroll 60 580 0
+wait 0.4
+shot small-practice.png
+wait 0.5
+quit

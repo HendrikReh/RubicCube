@@ -51,10 +51,39 @@ both methods at all three fixed speeds, plus mixed playback and assistance.
 Run `cargo test --locked -p rubiccube save::` for migration, invalid histories,
 restart and exact duration checks.
 
-The [scoreboard capture](../art/screenshots/boards.txt) uses the version 3
+The [scoreboard capture](../art/screenshots/boards.txt) uses the version 4
 example in an isolated script run. At 960 × 640 it covers the verified top
 ten, both averages, an earlier-only board, computer groups, mixed results
 and a solve disqualified by Undo.
+
+## Teaching
+
+Run `cargo test --locked -p gameplay` for catalogue and coaching checks.
+[Catalogue tests](../crates/gameplay/tests/lessons.rs) traverse chapters
+and topics in reverse, check stable links and exercise all seven stage
+mappings. [Coaching tests](../crates/gameplay/tests/coaching.rs) cover
+rotations between tasks, replan and recovery, preserving assistance during
+practice, and task resumption. The [app tests](../crates/app/src/game/tests/tutorial.rs)
+drive real actions through all ten chapters, practice and thirteen demos.
+[Storage tests](../crates/app/src/save/regression.rs) round-trip the marks,
+load historical prefixes and reject duplicate and mismatched records.
+
+```sh
+cargo test --locked -p rubiccube game::tests::tutorial
+cargo test --locked -p rubiccube --features script game::tests::playback
+cargo build --locked -p rubiccube --features script
+python3 scripts/visual_refs.py capture --suite playback --app target/debug/rubiccube --out target/slow
+python3 scripts/visual_refs.py compare --suite playback art/playback-references target/slow
+python3 scripts/visual_refs.py capture --suite tutorial --app target/debug/rubiccube --out target/tutorial
+```
+
+[Slow playback](../art/screenshots/playback.txt) starts from D, which has
+two one-turn groups. Check the yellow move, description and lit pieces at
+the pause, during Back, Forward and the last moving turn, and while
+reversing from completion. [Tutorial](../art/screenshots/tutorial.txt)
+captures the seeded results and both ends of the list at 960 × 640.
+Use a fresh output directory for each run. Pass the same suite name to
+`compare` when comparing two runs.
 
 ## Cube properties
 
@@ -108,7 +137,7 @@ a hint, a moving half turn, a lesson, a mistake, demonstration playback,
 About and the minimum window. The fixed demonstration avoids parallel solver
 timing. The website's promotional assets are separate.
 
-A comparison requires exactly ten frames at each scale and checks dimensions
+The default comparison requires exactly ten frames at each scale and checks dimensions
 before comparing the peak absolute difference of decoded sRGB channels.
 Allow one level out of 255 for rounding. A larger difference anywhere fails.
 Investigate and inspect changes before accepting a new baseline. For an
@@ -119,8 +148,8 @@ The archived playback image at each scale shows the pre-migration cursor.
 At the scripted capture point the fifth turn, U′, is still moving. With
 settlement-based playback the counter reads “Turn 4 of 8” and U′ stays
 highlighted. The archive reads “Turn 5 of 8” and highlights F′. Comparing
-against the original archive also shows changes in Scores, hint and
-mid-turn at both scales, for eight differences in all. Scores shows the
+against the original archive also shows changes in Scores, hint, mid-turn,
+lesson and mistake at both scales. The last two show the new chapter labels. Scores shows the
 verified top ten, current averages and grouped computer results. Hint and
 mid-turn show why the time is unranked. The mid-turn reading includes
 the first frame of movement. Inspect both strips, the HUD and the panel
