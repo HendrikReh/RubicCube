@@ -341,7 +341,7 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
             let cube = world.resource::<Puzzle>().cube.clone();
             let result = cube::Solver::new().solve(
                 &cube,
-                cube::Limits::default(),
+                crate::game::SHORT_SOLUTION_LIMITS,
                 &cube::Cancellation::default(),
             );
             let turns = match result {

@@ -402,7 +402,7 @@ pub const TOPICS: [Topic; 12] = [
             Heading("Learn from the computer"),
             Text(
                 "In the Play tab, let the computer solve layer by layer and step through it. Then \
-                 try the shortest solution: about 19 turns, and no layer in sight until the end.",
+                 try Short solution. It usually takes about 19 turns, with no layer in sight until the end.",
             ),
         ],
     },

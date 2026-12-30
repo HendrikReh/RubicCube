@@ -30,10 +30,11 @@ While working on the code, `cargo run` is quicker.
 **Play.** Set up a random cube (all positions are equally likely) or one of 12
 patterns, and solve it. The clock starts with your first turn, optionally after
 15 seconds of inspection. The Hint button explains the next step and lights up
-the pieces it is about. The computer can solve any position too, either with
-the shortest solution it finds in a quarter of a second (18 to 19 turns on
-average) or layer by layer with an explanation for each step. You can pause,
-and step back and forth.
+the pieces it is about. Choose **Short solution** for a quick solve, usually
+18 or 19 turns. The computer spends about 100 ms looking for a short sequence
+and checks it before playback. It may take longer to find a solution and
+doesn't guarantee the fewest moves. Choose **Layer by layer** for an explanation
+of each step. You can pause and step back and forth.
 
 **Learn.** Twelve topics to look things up: how the cube works, how moves are
 written, the seven stages of the beginner's method with demonstrations on the

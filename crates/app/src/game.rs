@@ -22,6 +22,9 @@ static SOLVER: LazyLock<Solver> = LazyLock::new(Solver::new);
 
 pub const INSPECTION_SECONDS: f32 = 15.0;
 
+/// Target zero spends the soft budget looking for improvements on an unsolved cube.
+pub const SHORT_SOLUTION_LIMITS: Limits = Limits { target: 0, time: Duration::from_millis(100) };
+
 /// Where the current position came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setup {
@@ -333,9 +336,7 @@ pub fn collect_jobs(
         jobs.solution = Some(spawn_job(move |cancel| {
             Ok(match method {
                 Method::Shortest => {
-                    // Nobody minds a quarter of a second, so use it to the full.
-                    let limits = Limits { target: 0, ..default() };
-                    let solution = SOLVER.solve(&cube, limits, cancel)?;
+                    let solution = SOLVER.solve(&cube, SHORT_SOLUTION_LIMITS, cancel)?;
                     Found::Turns(solution.turns, solution.elapsed)
                 }
                 Method::LayerByLayer => {

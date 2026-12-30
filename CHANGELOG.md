@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Short solution replaces Shortest in Play and Scores. It uses a 100 ms soft search budget and keeps existing score records compatible.
+- Stop and changing positions now cancel background searches. Both solve methods check their results before playback.
+- Half turns, slices and wide turns count once each. Whole-cube rotations cost no moves.
+- The cube library now checks turn construction, rotations and compact positions. Search and teaching calls accept cancellation and return typed errors.
+
 - One running copy owns the save. Other copies show a read-only notice. Failed writes keep your changes in memory and offer Retry save.
 - Saves use validated atomic replacement and keep two previous generations. Recovery preserves damaged originals under unique names and loads the newest usable backup.
 - Schema 2 imports older results under Earlier scores and keeps previous chapter marks visible. Unsupported versions stay untouched.

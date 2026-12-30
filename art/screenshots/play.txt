@@ -30,7 +30,7 @@ shot solved.png
 press "Random cube"
 ~
 until idle 20
-press "Shortest"
+press "Short solution"
 ~
 wait 2.6
 shot shortest.png

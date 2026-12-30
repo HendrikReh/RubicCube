@@ -356,7 +356,7 @@ fn draw_play(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
     heading(parent, "Let the computer solve it");
     row(parent, |p| {
         let enabled = unsolved && !guiding;
-        button_if(p, "Shortest", Action::Solve(Method::Shortest), Style::Normal, enabled);
+        button_if(p, "Short solution", Action::Solve(Method::Shortest), Style::Normal, enabled);
         button_if(p, "Layer by layer", Action::Solve(Method::LayerByLayer), Style::Normal, enabled);
     });
     draw_speed(parent, shown.settings.speed);
@@ -885,7 +885,7 @@ fn draw_table(parent: &mut ChildSpawnerCommands, entries: &[Entry]) {
                     cell(p, format!("{} moves", entry.moves), false, 1.3);
                     let last = match entry.solver {
                         Solver::Human => format_date(entry.at),
-                        Solver::Shortest => "Shortest".to_owned(),
+                        Solver::Shortest => "Short solution".to_owned(),
                         Solver::LayerByLayer => "Layers".to_owned(),
                     };
                     cell(p, last, false, 1.5);
@@ -899,8 +899,7 @@ mod tests {
     use super::*;
     use crate::save::{Problem, Status};
 
-    #[test]
-    fn save_notice_is_visible_and_only_failed_writes_can_retry() {
+    fn panel_app() -> App {
         let mut app = App::new();
         app.init_resource::<Screen>()
             .init_resource::<Game>()
@@ -910,6 +909,24 @@ mod tests {
             .init_resource::<Save>()
             .add_systems(Startup, spawn)
             .add_systems(Update, rebuild);
+        app
+    }
+
+    #[test]
+    fn solve_buttons_describe_the_methods_and_preserve_score_compatibility() {
+        let mut app = panel_app();
+        app.update();
+        let world = app.world_mut();
+        let labels: Vec<_> = world.query::<&Text>().iter(world).map(|t| t.0.as_str()).collect();
+        assert!(labels.contains(&"Short solution"));
+        assert!(labels.contains(&"Layer by layer"));
+        assert!(!labels.contains(&"Shortest"));
+        assert_eq!(serde_json::to_value(Solver::Shortest).unwrap(), "Shortest");
+    }
+
+    #[test]
+    fn save_notice_is_visible_and_only_failed_writes_can_retry() {
+        let mut app = panel_app();
         for (status, fragment, retry) in [
             (Status::ReadOnly(Problem::Locked), "another copy", false),
             (Status::ReadOnly(Problem::Unsupported), "version", false),

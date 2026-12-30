@@ -17,12 +17,17 @@ cover both methods across a corner, an invalid response and truncated playback.
 
 ## Requesting a solution
 
+Play and the scripted solve command use target zero and a 100 ms soft budget.
+The label **Short solution** makes no optimality promise. The saved identifier
+remains `Shortest`. Run `cargo run --locked --release -p cube --example bench`
+to compare the 100 and 250 ms budgets on the same 200 positions.
+
 Build the search tables once and reuse the solver. Each independent request
 gets a fresh cancellation token. For example, with a `cube::Cube` called
 `position` and a shared `cube::Solver` called `solver`:
 
 ```rust
-use cube::{Cancellation, Limits, SolveError, method};
+use cube::{Cancellation, Limits, method};
 use std::time::Duration;
 
 let token = Cancellation::default();
@@ -33,7 +38,6 @@ answer.validate(&position)?;
 // A lesson uses its own algorithm and returns explanations and piece focus.
 let steps = method::plan(&position, &Cancellation::default())?;
 method::validate_plan(&position, &steps)?;
-# Ok::<(), SolveError>(())
 ```
 
 The two-phase search can stop once it reaches the target length. Target zero

@@ -11,7 +11,7 @@ wait 0.5
 cut
 film film-solve 30
 wait 0.5
-press "Shortest"
+press "Short solution"
 ~
 until idle 30
 wait 1.8
@@ -19,4 +19,5 @@ press "Solved cube"
 ~
 wait 0.6
 cut
+wait 1
 quit

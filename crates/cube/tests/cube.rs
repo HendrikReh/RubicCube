@@ -254,3 +254,13 @@ fn seeded_search_replays_in_all_frames_even_with_zero_budget() {
         }
     }
 }
+
+#[test]
+fn both_short_solution_budgets_return_verified_moves() {
+    let start = cube("x R U2 L' B D2 F Rw");
+    for millis in [100, 250] {
+        let limits = Limits { target: 0, time: Duration::from_millis(millis) };
+        let answer = SOLVER.solve(&start, limits, &Cancellation::default()).unwrap();
+        assert_eq!(answer.validate(&start), Ok(()));
+    }
+}

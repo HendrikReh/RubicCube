@@ -132,3 +132,9 @@ fn replacing_jobs_signals_the_workers_and_errors_never_score() {
     assert_eq!(session.get::<Puzzle>().cube, before);
     assert!(session.get::<Save>().boards.is_empty());
 }
+
+#[test]
+fn short_solution_uses_the_full_hundred_millisecond_budget() {
+    assert_eq!(SHORT_SOLUTION_LIMITS.target, 0);
+    assert_eq!(SHORT_SOLUTION_LIMITS.time, std::time::Duration::from_millis(100));
+}

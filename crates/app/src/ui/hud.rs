@@ -380,7 +380,7 @@ fn status_text(game: &Game, coach: &Coach) -> String {
         Phase::Solving => "Solving".into(),
         Phase::Computing => "The computer is looking for a way".into(),
         Phase::Computer => match game.method() {
-            Method::Shortest => "The computer takes the shortest way it found".into(),
+            Method::Shortest => "The computer follows a short solution".into(),
             Method::LayerByLayer => "The computer solves it layer by layer".into(),
         },
         Phase::Done(outcome) => {
