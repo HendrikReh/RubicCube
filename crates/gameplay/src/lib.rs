@@ -123,3 +123,6 @@ pub use session::{Completion, Method, Phase, Rejected, Session};
 
 mod history;
 pub use history::{By, History, Started, TurnId};
+
+mod command;
+pub use command::{Coaching, Command, Controls, Demo, Event};

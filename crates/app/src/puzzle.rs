@@ -133,6 +133,15 @@ impl Puzzle {
         }
     }
 
+    pub fn preview_release(&self, speed: f32) -> Option<Turn> {
+        let active = self.active.filter(|_| self.is_held())?;
+        Turn::new(active.axis, active.layers, quarters_for(active.angle, speed))
+    }
+
+    pub fn cancel_drag(&mut self) {
+        self.settle_drag(0);
+    }
+
     /// Lets go of the held layers, which settle on a quarter turn. `speed` is in
     /// radians per second. Returns the turn this will amount to.
     pub fn release(&mut self, speed: f32) -> Option<Turn> {
@@ -141,6 +150,14 @@ impl Puzzle {
             return None;
         }
         let quarters = quarters_for(active.angle, speed);
+        self.settle_drag(quarters)
+    }
+
+    fn settle_drag(&mut self, quarters: i8) -> Option<Turn> {
+        if !self.is_held() {
+            return None;
+        }
+        let active = self.active.as_mut()?;
         let to = quarters as f32 * FRAC_PI_2;
         let turn = Turn::new(active.axis, active.layers, quarters);
         let distance = (to - active.angle).abs() / FRAC_PI_2;

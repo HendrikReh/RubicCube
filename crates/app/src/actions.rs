@@ -4,7 +4,7 @@ use crate::coach::{Coach, Finished};
 use crate::game::{self, Game, Jobs, Method, Phase, Setup};
 use crate::lessons::{CHAPTER_COUNT, CHAPTERS, Pieces};
 use crate::playback::Playback;
-use crate::puzzle::{By, Pace, Puzzle};
+use crate::puzzle::{By, Pace, Puzzle, TurnBegan};
 use crate::save::{Save, Speed};
 use crate::scene::Highlight;
 use crate::sound::Sound;
@@ -15,8 +15,8 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::prelude::*;
 use bevy::time::Real;
 use cube::method::{self, Stage};
-use cube::{Cube, Turn, Vec3i, inverse_sequence, parse_sequence};
-use gameplay::{BoardId, ChapterId, Reason};
+use cube::{Cube, Turn, Vec3i, inverse_sequence};
+use gameplay::{BoardId, ChapterId, Coaching, Command, Controls, Demo, Event};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -58,6 +58,10 @@ pub enum Action {
     Topic(Option<usize>),
     Pieces(Pieces),
     Turn(Turn),
+    Release {
+        speed: f32,
+        since: std::time::Duration,
+    },
     Demo {
         sequence: &'static str,
         yellow_up: bool,
@@ -76,7 +80,7 @@ pub struct Screen {
     pub tab: Tab,
     pub topic: Option<usize>,
     pub pieces: Option<Pieces>,
-    pub demo: Option<&'static str>,
+    pub demo: Option<Demo>,
     pub board: BoardId,
     pub about: bool,
     /// Whether copying the details worked, once that was tried.
@@ -102,7 +106,6 @@ impl Default for Screen {
 pub fn shortcuts(
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
-    playback: Res<Playback>,
     screen: Res<Screen>,
     mut actions: MessageWriter<Action>,
 ) {
@@ -140,13 +143,129 @@ pub fn shortcuts(
             },
             Key::Backspace => Action::Undo,
             Key::Escape => Action::Stop,
-            Key::Space if playback.is_loaded() => Action::PlayPause,
-            Key::ArrowRight if playback.is_loaded() => Action::Forward,
-            Key::ArrowLeft if playback.is_loaded() => Action::Back,
+            Key::Space => Action::PlayPause,
+            Key::ArrowRight => Action::Forward,
+            Key::ArrowLeft => Action::Back,
             _ => continue,
         };
         actions.write(action);
     }
+}
+
+/// The same facts drive panel availability and command acceptance. Rebuild
+/// between actions so a new lock or a pending Undo is visible immediately.
+pub fn controls(puzzle: &Puzzle, coach: &Coach, playback: &Playback, screen: &Screen) -> Controls {
+    Controls {
+        locked: coach.blocks_turns(),
+        solved: puzzle.cube.is_solved(),
+        idle: puzzle.is_idle(),
+        undoable: puzzle.can_undo(),
+        coaching: match coach.mode() {
+            None => Coaching::Off,
+            Some(crate::coach::Mode::Hint) => Coaching::Hint,
+            Some(_) => Coaching::Guided,
+        },
+        can_show: coach.can_show(),
+        can_replan: coach.can_replan(),
+        loaded: playback.is_loaded(),
+        finished: playback.is_finished(),
+        can_reverse: playback.can_step_back(),
+        demo: screen.demo,
+    }
+}
+
+/// One receipt per accepted gameplay command, in input order.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Accepted(pub Command);
+
+pub fn taps(mut receipts: MessageReader<Accepted>, mut sounds: MessageWriter<Sound>) {
+    for Accepted(command) in receipts.read() {
+        if !matches!(command, Command::Turn(_) | Command::Undo | Command::Forward | Command::Back) {
+            sounds.write(Sound::Tap);
+        }
+    }
+}
+
+/// UI-only requests end here. Each gameplay action produces a single command.
+fn translate(
+    action: Action,
+    puzzle: &mut Puzzle,
+    screen: &mut Screen,
+    game: &Game,
+    save: &mut Save,
+    pace: &mut Pace,
+    facts: &Facts,
+    clipboard: &mut Clipboard,
+    sounds: &mut MessageWriter<Sound>,
+) -> Option<Command> {
+    match action {
+        Action::Setup(setup) => return Some(Command::Setup(setup)),
+        Action::Chapter(id) if id.index() < CHAPTERS.len() => return Some(Command::Lesson(id)),
+        Action::Chapter(id) => {
+            let stage = Stage::ALL[id.index() - CHAPTERS.len()];
+            return Some(Command::Setup(Setup::Practice { stage, only: false }));
+        }
+        Action::Demo { sequence, yellow_up } => {
+            return Some(Command::Demo(Demo { sequence, yellow_up }));
+        }
+        Action::Solve(method) => return Some(Command::Solve(method)),
+        Action::Hint => return Some(Command::Hint),
+        Action::ShowStep => return Some(Command::ShowStep),
+        Action::Replan => return Some(Command::Replan),
+        Action::Undo => return Some(Command::Undo),
+        Action::Reset => return Some(Command::Reset),
+        Action::Stop => return Some(Command::Stop),
+        Action::PlayPause => return Some(Command::PlayPause),
+        Action::Forward => return Some(Command::Forward),
+        Action::Back => return Some(Command::Back),
+        Action::Turn(turn) => return Some(Command::Turn(turn)),
+        Action::Release { speed, .. } => {
+            let Some(turn) = puzzle.preview_release(speed) else {
+                puzzle.cancel_drag();
+                return None;
+            };
+            return Some(Command::Turn(turn));
+        }
+        Action::Tab(tab) => {
+            screen.tab = tab;
+            if tab == Tab::Scores
+                && let Some(board) = game.session.setup().board()
+            {
+                screen.board = board;
+            }
+        }
+
+        Action::Speed(speed) => {
+            save.settings.speed = speed;
+            pace.computer = speed.seconds_per_turn();
+            save.store();
+        }
+        Action::RetrySave => save.retry(),
+        Action::ToggleSound => {
+            save.settings.sound = !save.settings.sound;
+            save.store();
+        }
+        Action::ToggleInspection => {
+            save.settings.inspection = !save.settings.inspection;
+            save.store();
+        }
+
+        Action::Topic(topic) => {
+            screen.topic = topic;
+            screen.pieces = None;
+        }
+        Action::Pieces(pieces) => {
+            screen.pieces = (screen.pieces != Some(pieces)).then_some(pieces);
+        }
+        Action::Board(board) => screen.board = board,
+        Action::About(open) => {
+            screen.about = open;
+            screen.copied = None;
+        }
+        Action::CopyReport => screen.copied = Some(facts.copy_report(clipboard)),
+    }
+    sounds.write(Sound::Tap);
+    None
 }
 
 pub fn perform(
@@ -164,20 +283,43 @@ pub fn perform(
     facts: Res<Facts>,
     mut clipboard: ResMut<Clipboard>,
     mut hand: ResMut<Hand>,
+    mut receipts: MessageWriter<Accepted>,
+    mut began: MessageWriter<TurnBegan>,
 ) {
+    let mut drag = None;
     for &action in actions.read() {
+        let Some(command) = translate(
+            action,
+            &mut puzzle,
+            &mut screen,
+            &game,
+            &mut save,
+            &mut pace,
+            &facts,
+            &mut clipboard,
+            &mut sounds,
+        ) else {
+            continue;
+        };
         let session = game.session.position().session();
-        match action {
-            Action::Tab(tab) => {
-                screen.tab = tab;
-                if tab == Tab::Scores
-                    && let Some(board) = game.session.setup().board()
-                {
-                    screen.board = board;
-                }
+        let facts = controls(&puzzle, &coach, &playback, &screen);
+        let Ok(event) = game.session.dispatch(command, &facts, time.elapsed()) else {
+            if matches!(action, Action::Release { .. }) {
+                puzzle.cancel_drag();
             }
-
-            Action::Setup(setup) => {
+            continue;
+        };
+        if game.session.position().session() != session {
+            // A press, a drag and any uncollected work belong to the old board.
+            *hand = Hand::Free;
+            drag = None;
+            if puzzle.is_held() {
+                puzzle.new_session();
+            }
+            *jobs = Jobs::default();
+        }
+        match event {
+            Event::Prepare(setup) => {
                 coach.stop();
                 playback.clear();
                 puzzle.new_session();
@@ -189,185 +331,79 @@ pub fn perform(
                 };
                 game::begin(setup, &mut game, &mut jobs);
             }
-            Action::Chapter(id) if id.index() < CHAPTERS.len() => {
-                let chapter = id.index();
+            Event::Lesson(id) => {
                 game.reset_view(&mut puzzle, &mut playback, Cube::solved());
                 screen.tab = Tab::Tutorial;
                 screen.demo = None;
                 screen.pieces = None;
-                game.session.lesson(id);
-                coach.start_lesson(chapter);
+                coach.start_lesson(id.index());
             }
-            Action::Chapter(id) => {
-                let chapter = id.index();
-                let stage = Stage::ALL[chapter - CHAPTERS.len()];
+            Event::Compute => {
                 coach.stop();
                 playback.clear();
                 screen.demo = None;
-                screen.pieces = None;
-                screen.tab = Tab::Tutorial;
-                puzzle.new_session();
-                let setup = Setup::Practice { stage, only: false };
-                game::begin(setup, &mut game, &mut jobs);
+                *jobs = Jobs::default();
+                game.thinking = None;
             }
-
-            Action::Solve(method) => {
-                let may_solve = game.accepts_turns() && !coach.is_guiding();
-                if may_solve
-                    && !puzzle.cube.is_solved()
-                    && game.session.compute(method, time.elapsed()).is_ok()
-                {
-                    coach.stop();
-                    playback.clear();
-                    // Stop and a new request can arrive before the next job poll.
-                    *jobs = Jobs::default();
-                    game.thinking = None;
-                }
+            Event::Hint => {
+                playback.clear();
+                screen.demo = None;
+                coach.start_hint();
             }
-            Action::Hint => {
-                if coach.is_active() {
-                    coach.show_step();
-                    if coach.showing {
-                        game.session.deny(Reason::Demonstration);
-                    }
-                } else if game.accepts_turns() && !puzzle.cube.is_solved() {
-                    playback.clear();
-                    game.session.deny(Reason::Hint);
-                    coach.start_hint();
-                }
-            }
-            Action::ShowStep => {
-                coach.show_step();
-                if coach.showing {
-                    game.session.deny(Reason::Demonstration);
-                }
-            }
-            Action::Replan => coach.replan(),
-            Action::Undo => game.undo(&mut puzzle),
-            Action::Reset => {
+            Event::ShowStep => coach.showing = true,
+            Event::Replan => coach.replan(),
+            Event::Undo => assert!(puzzle.undo(), "Undo was reserved against the current history"),
+            Event::Reset => {
                 coach.stop();
                 screen.demo = None;
-                game.session.reset();
                 game.reset_view(&mut puzzle, &mut playback, Cube::solved());
             }
-            Action::Stop => {
-                let hint = coach.mode() == Some(crate::coach::Mode::Hint);
+            Event::Stop { abandoned } => {
                 coach.stop();
                 playback.clear();
                 screen.demo = None;
                 puzzle.stop_queue();
-                // Hiding a hint leaves the current attempt disqualified.
-                if !hint && game.phase() != Phase::Idle {
-                    *jobs = Jobs::default();
+                if abandoned {
                     puzzle.forget_history();
-                    game.abandon();
+                    game.clear_presentation();
                 }
             }
-
-            Action::PlayPause if playback.is_loaded() => {
-                if playback.is_finished() {
-                    if let (Some(sequence), Some(topic)) = (screen.demo, screen.topic) {
-                        let yellow_up = crate::lessons::TOPICS[topic].yellow_up;
-                        demo(sequence, yellow_up, &mut game, &mut puzzle, &mut playback);
-                    }
-                } else if playback.playing {
-                    if game.session.pause(time.elapsed()).is_ok() {
-                        playback.playing = false;
-                    }
-                } else if game.session.resume(time.elapsed()).is_ok() {
-                    playback.playing = true;
-                }
+            Event::Paused => playback.playing = false,
+            Event::Resumed => playback.playing = true,
+            Event::StepForward => {
+                playback.playing = false;
+                playback.step_forward(&mut puzzle);
             }
-            Action::Forward | Action::Back if playback.is_loaded() && puzzle.is_idle() => {
-                let forward = action == Action::Forward;
-                if (forward && playback.is_finished()) || (!forward && !playback.can_step_back()) {
-                    continue;
-                }
-                if game.phase() == Phase::Idle && screen.demo.is_some() {
-                    game.session.demo();
-                }
-                if game.session.step(time.elapsed()).is_ok() {
-                    playback.playing = false;
-                    if forward {
-                        playback.step_forward(&mut puzzle);
-                    } else {
-                        playback.step_back(&mut puzzle);
-                    }
-                }
+            Event::StepBack => {
+                playback.playing = false;
+                playback.step_back(&mut puzzle);
             }
-            Action::PlayPause | Action::Forward | Action::Back => continue,
-
-            Action::Speed(speed) => {
-                save.settings.speed = speed;
-                pace.computer = speed.seconds_per_turn();
-                save.store();
-            }
-            Action::RetrySave => save.retry(),
-            Action::ToggleSound => {
-                save.settings.sound = !save.settings.sound;
-                save.store();
-            }
-            Action::ToggleInspection => {
-                save.settings.inspection = !save.settings.inspection;
-                save.store();
-            }
-
-            Action::Topic(topic) => {
-                screen.topic = topic;
-                screen.pieces = None;
-            }
-            Action::Pieces(pieces) => {
-                screen.pieces = (screen.pieces != Some(pieces)).then_some(pieces);
-            }
-            Action::Turn(turn) => {
-                if game.accepts_turns() {
+            Event::Queue(turn) => {
+                if let Action::Release { speed, since } = action {
+                    puzzle.release(speed);
+                    drag = Some(TurnBegan { turn, by: By::Player, drag_start: Some(since) });
+                } else {
                     puzzle.push(turn, By::Player);
                 }
             }
-            Action::Demo { sequence, yellow_up } => {
+            Event::Demonstrate(demo, turns) => {
                 coach.stop();
-                screen.demo = Some(sequence);
+                screen.demo = Some(demo);
                 screen.pieces = None;
-                demo(sequence, yellow_up, &mut game, &mut puzzle, &mut playback);
-            }
-            Action::Board(board) => screen.board = board,
-            Action::About(open) => {
-                screen.about = open;
-                screen.copied = None;
-            }
-            Action::CopyReport => screen.copied = Some(facts.copy_report(&mut clipboard)),
-        }
-        if game.session.position().session() != session {
-            // A press that has not crossed the drag threshold still belongs to
-            // the old board. A held drag cannot be released onto its replacement.
-            *hand = Hand::Free;
-            if puzzle.is_held() {
-                puzzle.new_session();
+                let mut cube = Cube::solved();
+                if demo.yellow_up {
+                    cube = method::yellow_up(&cube);
+                }
+                cube.apply_all(&inverse_sequence(&turns));
+                game.reset_view(&mut puzzle, &mut playback, cube);
+                playback.load_turns(turns, true);
             }
         }
-        if !matches!(action, Action::Turn(_) | Action::Undo | Action::Forward | Action::Back) {
-            sounds.write(Sound::Tap);
-        }
+        receipts.write(Accepted(command));
     }
-}
-
-/// Plays a sequence from the position it solves.
-fn demo(
-    sequence: &str,
-    yellow_up: bool,
-    game: &mut Game,
-    puzzle: &mut Puzzle,
-    playback: &mut Playback,
-) {
-    let turns = parse_sequence(sequence).expect("demos are valid");
-    let mut cube = Cube::solved();
-    if yellow_up {
-        cube = method::yellow_up(&cube);
+    if let Some(start) = drag {
+        began.write(start);
     }
-    cube.apply_all(&inverse_sequence(&turns));
-    game.reset_view(puzzle, playback, cube);
-    game.session.demo();
-    playback.load_turns(turns, true);
 }
 
 /// Lights up what the current explanation is about.

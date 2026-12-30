@@ -47,12 +47,12 @@ fn hint_keeps_the_first_chapter_playable() {
         for _ in 0..20 {
             session.frame(16);
         }
-        assert!(session.get::<Game>().accepts_turns());
+        assert!(session.get::<Game>().accepts_turns(session.get::<Coach>()));
         session.turns("R");
         session.settle();
         assert_eq!(session.get::<Coach>().finished, Some(Finished::Chapter(0)));
         session.act(action);
-        assert!(session.get::<Game>().accepts_turns());
+        assert!(session.get::<Game>().accepts_turns(session.get::<Coach>()));
     }
 }
 
@@ -62,16 +62,16 @@ fn demonstrations_require_a_turn_to_show() {
         let mut session = Session::new();
         session.act(Action::Chapter(gameplay::ChapterId::at(0).expect("known chapter")));
         session.act(action);
-        assert!(session.get::<Game>().accepts_turns(), "look around");
+        assert!(session.get::<Game>().accepts_turns(session.get::<Coach>()), "look around");
         assert!(!session.get::<Coach>().showing);
         session.act(Action::Chapter(gameplay::ChapterId::at(1).expect("known chapter")));
         session.act(action);
-        assert!(!session.get::<Game>().accepts_turns(), "demonstrating R");
+        assert!(!session.get::<Game>().accepts_turns(session.get::<Coach>()), "demonstrating R");
         session.settle();
         assert_eq!(
             session.get::<Puzzle>().cube,
             Cube::from_sequence(&parse_sequence("R").unwrap())
         );
-        assert!(session.get::<Game>().accepts_turns());
+        assert!(session.get::<Game>().accepts_turns(session.get::<Coach>()));
     }
 }

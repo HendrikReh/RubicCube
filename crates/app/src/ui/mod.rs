@@ -6,6 +6,8 @@ mod panel;
 mod widgets;
 
 pub use about::Facts;
+#[cfg(test)]
+pub(crate) use widgets::activate;
 
 use crate::theme;
 use bevy::camera::CameraOutputMode;

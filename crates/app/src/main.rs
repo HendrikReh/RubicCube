@@ -79,6 +79,7 @@ fn main() -> AppExit {
 fn add_gameplay(app: &mut App, save: save::Save) {
     let pace = puzzle::Pace { computer: save.settings.speed.seconds_per_turn() };
     app.add_message::<actions::Action>()
+        .add_message::<actions::Accepted>()
         .add_message::<puzzle::TurnBegan>()
         .add_message::<puzzle::TurnFinished>()
         .insert_resource(save)
@@ -97,6 +98,7 @@ fn add_gameplay(app: &mut App, save: save::Save) {
             (
                 actions::shortcuts,
                 actions::perform,
+                actions::taps,
                 // What the computer wants.
                 (game::collect_jobs, playback::play, coach::show).chain(),
                 // The cube moves, and everyone takes note.
@@ -106,7 +108,7 @@ fn add_gameplay(app: &mut App, save: save::Save) {
                     game::follow,
                     coach::watch,
                     coach::plan_step,
-                    coach::lock,
+                    coach::finish_lesson,
                 )
                     .chain(),
                 // What there is to see.

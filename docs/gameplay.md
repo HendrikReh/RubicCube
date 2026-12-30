@@ -18,6 +18,49 @@ starts a new session even if the puzzle looks identical. A settled turn
 changes its revision. An app job captures the pair before starting work.
 A late completion for a different pair has no authority over the current cube.
 
+## Commands and effects
+
+[Actions](../crates/app/src/actions.rs) translate input before calling
+[Session::dispatch](../crates/gameplay/src/command.rs). Only gameplay intent
+crosses this boundary. Tabs, settings, the clipboard, camera orbit and the
+continuous angle of a held layer remain in Bevy.
+
+| Input | Command | Accepted effect |
+| --- | --- | --- |
+| Turn key, Learn button, script turns or coach imitation, committed drag | Turn | Queue a player move or settle the held layers |
+| Backspace, Command-Z or Undo | Undo | Reserve one reversal or remove one pending turn |
+| Pattern, shuffle, practice, chapter | Setup or Lesson | Replace the session and prepare the requested board or lesson |
+| Computer method | Solve | Start computation after buffered motion settles |
+| H, Hint, Show me, Go on from here | Hint, ShowStep, Replan | Start a hint, demonstrate an available turn or refresh the plan |
+| Learn sequence, Space, arrows or playback controls | Demo, PlayPause, Forward, Back | Start or replay a demo, pause, resume or step |
+| Reset, Stop, Escape | Reset or Stop | Replace the board, abandon work or hide a hint |
+
+The adapter takes a fresh snapshot of motion, teaching and playback for each
+command. The panel uses the same queries. Dispatch updates the session and
+returns one typed effect. The app applies it before reading another action.
+Rejection emits no receipt, sound or logical move. An uncommitted drag returns
+visually to zero. A replacement drops a pending drag start and cancels work.
+
+```mermaid
+flowchart LR
+    Input[Keys / panel / script / drag] --> Action
+    Action --> Dispatch[Session.dispatch]
+    Dispatch -->|accepted| Effect[Apply event]
+    Effect --> Receipt[Accepted / tap]
+    Effect --> Worker[Jobs]
+    Worker -->|verified result| Motion
+    Effect --> Motion[TurnBegan]
+    Motion --> Settled[TurnFinished]
+    Settled --> Session[Session and coach]
+    Session -->|verified completion| Save
+```
+
+Receipts preserve input order. Motion start and settlement have their own
+notifications. A queued key can be undone without ever starting. Only
+settlement changes the cube, and completion is checked after the last
+settlement of a frame. Sounds for motion follow the start notification.
+The app executes storage effects after the domain verifies the outcome.
+
 ## Session transitions
 
 [Session](../crates/gameplay/src/session.rs) owns the phase and its data.

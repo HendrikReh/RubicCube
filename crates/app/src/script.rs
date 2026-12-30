@@ -134,21 +134,13 @@ impl Plugin for ScriptPlugin {
             .collect();
         // Everything about sound happens, except for the noise.
         app.insert_resource(GlobalVolume::new(bevy::audio::Volume::SILENT));
-        app.insert_resource(Script {
-            commands,
-            wait: 0.0,
-            drag: None,
-            pressed: None,
-            asleep: false,
-            frames: Vec::new(),
-            film: None,
-        })
-        .add_systems(Last, stay_awake)
-        .add_systems(First, run.after(bevy::ecs::message::MessageUpdateSystems));
+        app.insert_resource(Script { commands, ..default() })
+            .add_systems(Last, stay_awake)
+            .add_systems(First, run.after(bevy::ecs::message::MessageUpdateSystems));
     }
 }
 
-#[derive(Resource)]
+#[derive(Resource, Default)]
 struct Script {
     commands: VecDeque<String>,
     wait: f32,
@@ -159,6 +151,12 @@ struct Script {
     frames: Vec<f32>,
     /// Where pictures go while filming, and how many there are.
     film: Option<(PathBuf, usize)>,
+}
+
+#[cfg(test)]
+pub fn run_line(world: &mut World, line: &str) {
+    let mut script = Script { commands: [line.to_owned()].into(), ..default() };
+    step(world, &mut script, 0.0);
 }
 
 struct Drag {
@@ -339,7 +337,7 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
             let ready = world.resource::<Puzzle>().is_idle();
             let expected = world.resource::<Coach>().expected();
             if ready && let Some(turn) = expected {
-                world.resource_mut::<Puzzle>().push(turn, crate::puzzle::By::Player);
+                world.write_message(crate::actions::Action::Turn(turn));
             }
             let left = if ready && expected.is_some() { count - 1 } else { count };
             let over = world.resource::<Coach>().finished.is_some()
@@ -354,7 +352,7 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
             let expected = world.resource::<Coach>().expected().expect("a turn to make");
             let wrong = if expected.axis() == cube::Axis::X { "F" } else { "R" };
             let wrong = wrong.parse().expect("a turn");
-            world.resource_mut::<Puzzle>().push(wrong, crate::puzzle::By::Player);
+            world.write_message(crate::actions::Action::Turn(wrong));
         }
         // Solves the cube through the game as if by hand, using a short solution.
         "solve" => {
@@ -379,7 +377,7 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
         }
         "turns" => {
             let turn = rest[1].parse().expect("a turn");
-            world.resource_mut::<Puzzle>().push(turn, crate::puzzle::By::Player);
+            world.write_message(crate::actions::Action::Turn(turn));
             script.wait = number(0).expect("seconds");
             if rest.len() > 2 {
                 script.commands.push_front(format!("turns {} {}", rest[0], rest[2..].join(" ")));

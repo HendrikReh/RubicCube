@@ -93,7 +93,8 @@ pub struct Shown {
     setup: Setup,
     activity: Activity,
     can_undo: bool,
-    solved: bool,
+    can_hint: bool,
+    can_solve: bool,
     coach: Option<CoachCard>,
     explanation: Option<(String, String)>,
     /// Length of the solution and how long it took to find.
@@ -120,6 +121,8 @@ struct CoachCard {
     take_back: Option<Turn>,
     showing: bool,
     has_turns: bool,
+    can_show: bool,
+    can_replan: bool,
 }
 
 pub fn rebuild(
@@ -149,6 +152,7 @@ pub fn rebuild(
         .current()
         .filter(|(_, group)| !group.text.is_empty())
         .map(|(_, group)| (group.heading.clone(), group.text.clone()));
+    let controls = crate::actions::controls(&puzzle, &coach, &playback, &screen);
     let shown = Shown {
         screen: screen.clone(),
         settings: save.settings.clone(),
@@ -158,9 +162,9 @@ pub fn rebuild(
         unsaved: save.unsaved,
         setup: game.session.setup(),
         activity,
-        can_undo: game.can_undo(&puzzle),
-        // Changes with every turn, but only matters while it stays put.
-        solved: puzzle.cube.is_solved(),
+        can_undo: game.session.can_undo(&controls),
+        can_solve: game.session.can_solve(&controls),
+        can_hint: game.session.can_hint(&controls),
         coach: coach.mode().map(|mode| CoachCard {
             mode,
             finished: coach.finished,
@@ -169,6 +173,8 @@ pub fn rebuild(
             praise: coach.praise.clone(),
             take_back: coach.undo_first(),
             showing: coach.showing,
+            can_show: controls.can_show,
+            can_replan: controls.can_replan,
             has_turns: !coach.turns.is_empty(),
         }),
         explanation,
@@ -335,14 +341,10 @@ fn draw_play(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
             }
         });
 
-    let busy = matches!(shown.activity, Activity::Busy | Activity::Computer);
-    let unsolved = !busy && !shown.solved;
-    let guiding = shown.coach.as_ref().is_some_and(|c| c.mode != Mode::Hint);
-
     heading(parent, "Solve it yourself");
     note(parent, "Drag a tile to turn its layer, or press R, L, U, D, F or B.");
     row(parent, |p| {
-        let hint = shown.coach.is_none() && unsolved;
+        let hint = shown.can_hint;
         button_if(p, "Hint", Action::Hint, Style::Normal, hint);
         button_if(p, "Undo", Action::Undo, Style::Normal, shown.can_undo);
         let (label, style) = if shown.settings.inspection {
@@ -355,7 +357,7 @@ fn draw_play(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
 
     heading(parent, "Let the computer solve it");
     row(parent, |p| {
-        let enabled = unsolved && !guiding;
+        let enabled = shown.can_solve;
         button_if(p, "Short solution", Action::Solve(Method::Shortest), Style::Normal, enabled);
         button_if(p, "Layer by layer", Action::Solve(Method::LayerByLayer), Style::Normal, enabled);
     });
@@ -534,12 +536,9 @@ fn draw_coach(parent: &mut ChildSpawnerCommands, coach: &CoachCard) {
         row(p, |p| {
             if coach.has_turns {
                 let label = if coach.showing { "Watch the cube" } else { "Show me" };
-                button_if(p, label, Action::ShowStep, Style::Primary, !coach.showing);
+                button_if(p, label, Action::ShowStep, Style::Primary, coach.can_show);
             }
-            let can_replan = coach.take_back.is_some()
-                && !matches!(coach.mode, Mode::Lesson { .. })
-                && coach.stage != Some(Stage::TwistCorners);
-            if can_replan {
+            if coach.can_replan {
                 button(p, "Go on from here", Action::Replan, Style::Quiet);
             }
             let stop = if coach.mode == Mode::Hint { "Hide hint" } else { "Stop" };

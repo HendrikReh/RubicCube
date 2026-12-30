@@ -109,7 +109,9 @@ Bevy does not update then: scripts stall and screenshots are black.
   input and `actions.rs` → finished background jobs, playback, coach →
   `puzzle.rs` moves layers and reports `TurnFinished` → `game.rs` forwards events
   to gameplay and `coach.rs` checks the current lesson → view and highlights → UI.
-  - Every button and shortcut is an `Action`, handled in `actions::perform`.
+  - Keys, panel buttons, scripted turns and committed drags enter `actions::perform`.
+    Gameplay intent goes through `Session::dispatch`. Apply each returned event
+    before reading another command. The UI and audio use live controls and receipts.
   - `ui/panel.rs` rebuilds the panel whenever `Shown` changes. Widgets hold no
     state of their own.
   - `ui/about.rs` is the About dialog. Version and copyright are set in the

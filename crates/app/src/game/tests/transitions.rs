@@ -34,12 +34,7 @@ fn only_a_committed_drag_starts_the_clock_at_the_threshold_crossing() {
     session.frame(127);
     let mut puzzle = session.0.world_mut().resource_mut::<Puzzle>();
     puzzle.drag_to(1.5);
-    let turn = puzzle.release(0.0).unwrap();
-    session.0.world_mut().write_message(TurnBegan {
-        turn,
-        by: By::Player,
-        drag_start: Some(start),
-    });
+    session.send(Action::Release { speed: 0.0, since: start });
     session.frame(16);
     assert_eq!(session.get::<Game>().reading(), Duration::from_millis(143));
 }

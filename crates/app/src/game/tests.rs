@@ -1,5 +1,6 @@
 //! Test the same update chain as the windowed app, one controlled frame at a time.
 
+mod input;
 mod setup;
 mod solving;
 mod transitions;

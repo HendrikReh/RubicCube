@@ -3,11 +3,11 @@
 //! The cube turns in front of a fixed camera, like a cube held in the hand, so
 //! the studio's reflections glide over the tiles.
 
-use crate::actions::Screen;
+use crate::actions::{Action, Screen};
 use crate::coach::Coach;
 use crate::game::Game;
 use crate::playback::Playback;
-use crate::puzzle::{By, Puzzle, TurnBegan, axis_vector};
+use crate::puzzle::{Puzzle, axis_vector};
 use crate::scene::{CubeRoot, MainCamera};
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::picking::hover::HoverMap;
@@ -146,7 +146,8 @@ pub fn pointer(
     mut hand: ResMut<Hand>,
     mut puzzle: ResMut<Puzzle>,
     mut view: ResMut<View>,
-    mut began: MessageWriter<TurnBegan>,
+    coach: Res<Coach>,
+    mut actions: MessageWriter<Action>,
 ) {
     let (camera, camera_transform) = *camera;
     let cursor = cursor.0;
@@ -163,7 +164,7 @@ pub fn pointer(
                 .ok()
                 .and_then(|ray| hit_cube(ray, &root));
             *hand = match hit {
-                Some((point, normal, cell)) if game.accepts_turns() => {
+                Some((point, normal, cell)) if game.accepts_turns(&coach) => {
                     Hand::OnSticker { start: cursor, point, normal, cell }
                 }
                 _ => Hand::LookingAround { last: cursor },
@@ -175,9 +176,7 @@ pub fn pointer(
         match *hand {
             Hand::Free => return,
             Hand::Turning { speed, since, .. } => {
-                if let Some(turn) = puzzle.release(speed) {
-                    began.write(TurnBegan { turn, by: By::Player, drag_start: Some(since) });
-                }
+                actions.write(Action::Release { speed, since });
             }
             Hand::LookingAround { .. } => {
                 if let Some(home) = view.home {
@@ -229,7 +228,7 @@ pub fn pointer(
             let index = about.abs().max_position();
             let sign = about[index].signum();
             let axis = Axis::ALL[index];
-            if game.accepts_turns() && puzzle.grab(axis, 1 << (cell[index] + 1)) {
+            if game.accepts_turns(&coach) && puzzle.grab(axis, 1 << (cell[index] + 1)) {
                 *hand = Hand::Turning {
                     since: real.elapsed(),
                     start: *start,

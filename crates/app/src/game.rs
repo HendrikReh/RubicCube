@@ -21,7 +21,7 @@ use std::time::Duration;
 /// Building the tables takes a moment, so it happens once, in the background.
 static SOLVER: LazyLock<Solver> = LazyLock::new(Solver::new);
 
-use gameplay::{Completion, PositionId, Reason};
+use gameplay::{Completion, PositionId};
 pub use gameplay::{Method, Phase, Setup};
 
 /// Target zero spends the soft budget looking for improvements on an unsolved cube.
@@ -49,7 +49,6 @@ fn solver(method: Option<Method>) -> SolvedBy {
 pub struct Game {
     pub session: gameplay::Session,
     pub thinking: Option<Duration>,
-    pub locked: bool,
     pub now: Duration,
     place: Option<usize>,
     last_beep: u64,
@@ -70,8 +69,8 @@ impl Game {
         }
     }
 
-    pub fn accepts_turns(&self) -> bool {
-        !self.locked && self.session.accepts_turns()
+    pub fn accepts_turns(&self, coach: &Coach) -> bool {
+        !coach.blocks_turns() && self.session.accepts_turns()
     }
 
     pub fn reading(&self) -> Duration {
@@ -81,27 +80,16 @@ impl Game {
         self.session.running()
     }
 
-    pub fn can_undo(&self, puzzle: &Puzzle) -> bool {
-        self.accepts_turns() && puzzle.can_undo()
-    }
-
-    fn clear_presentation(&mut self) {
+    pub fn clear_presentation(&mut self) {
         self.thinking = None;
         self.place = None;
         self.last_beep = 0;
-        self.locked = false;
     }
 
     pub fn reset_view(&mut self, puzzle: &mut Puzzle, playback: &mut Playback, cube: Cube) {
         puzzle.reset(cube);
         playback.clear();
         self.clear_presentation();
-    }
-
-    pub fn undo(&mut self, puzzle: &mut Puzzle) {
-        if self.accepts_turns() && puzzle.undo() {
-            self.session.deny(Reason::Undo);
-        }
     }
 
     pub fn abandon(&mut self) {
@@ -168,7 +156,6 @@ pub fn warm_up_solver() {
 /// Works out a starting position; [`collect_jobs`] then has it set up.
 pub fn begin(setup: Setup, game: &mut Game, jobs: &mut Jobs) {
     jobs.solution = None;
-    game.session.prepare(setup);
     game.clear_presentation();
     jobs.position = Some(spawn_job(game.session.position(), move |cancel| {
         let mut rng = fastrand::Rng::new();

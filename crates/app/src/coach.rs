@@ -3,7 +3,6 @@
 
 use crate::game::{Game, Phase};
 use crate::lessons::{self, Goal};
-use crate::playback::Playback;
 use crate::puzzle::{By, Puzzle, TurnFinished};
 use crate::save::Save;
 use crate::sound::Sound;
@@ -118,9 +117,22 @@ impl Coach {
         self.undo_first().or(self.partial).or_else(|| self.turns.get(self.done).copied())
     }
 
-    /// Looking around and choosing any turn are left to the player.
-    pub fn show_step(&mut self) {
-        self.showing = !self.needs_step && self.finished.is_none() && self.expected().is_some();
+    pub fn blocks_turns(&self) -> bool {
+        self.showing || self.rotations > 0
+    }
+
+    pub fn can_show(&self) -> bool {
+        !self.blocks_turns()
+            && !self.needs_step
+            && self.finished.is_none()
+            && self.expected().is_some()
+    }
+
+    pub fn can_replan(&self) -> bool {
+        !self.blocks_turns()
+            && self.undo_first().is_some()
+            && !matches!(self.mode, None | Some(Mode::Lesson { .. }))
+            && self.stage != Some(Stage::TwistCorners)
     }
 
     /// Where to look from: the side on which the turns of this step happen.
@@ -387,24 +399,11 @@ pub fn show(coach: Res<Coach>, mut puzzle: ResMut<Puzzle>) {
     }
 }
 
-/// The user must not turn while the computer does.
-pub fn lock(
-    coach: Res<Coach>,
-    playback: Res<Playback>,
-    puzzle: Res<Puzzle>,
-    mut game: ResMut<Game>,
-) {
-    let locked = coach.showing || coach.rotations > 0 || playback.playing || {
-        // A step of a paused playback is still under way.
-        playback.is_loaded() && !puzzle.is_idle()
-    };
+pub fn finish_lesson(coach: Res<Coach>, mut game: ResMut<Game>) {
     if matches!(game.phase(), Phase::Tutorial(_))
         && (!coach.is_guiding() || coach.finished.is_some())
     {
         game.abandon();
-    }
-    if game.locked != locked {
-        game.locked = locked;
     }
 }
 
