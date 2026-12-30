@@ -8,7 +8,7 @@ fn look_around(session: &mut Session) {
 
 fn finish_with_queued_turns(frames: &[u64]) {
     let mut session = Session::new();
-    session.act(Action::Chapter(0));
+    session.act(Action::Chapter(gameplay::ChapterId::at(0).expect("known chapter")));
     look_around(&mut session);
     let mut sounds = session.get::<Messages<Sound>>().get_cursor_current();
     session.turns("R U");
@@ -41,7 +41,7 @@ fn queued_turns_in_one_frame_complete_the_chapter_once() {
 fn hint_keeps_the_first_chapter_playable() {
     for action in [Action::Hint, Action::ShowStep] {
         let mut session = Session::new();
-        session.act(Action::Chapter(0));
+        session.act(Action::Chapter(gameplay::ChapterId::at(0).expect("known chapter")));
         look_around(&mut session);
         session.act(action);
         for _ in 0..20 {
@@ -60,11 +60,11 @@ fn hint_keeps_the_first_chapter_playable() {
 fn demonstrations_require_a_turn_to_show() {
     for action in [Action::ShowStep, Action::Hint] {
         let mut session = Session::new();
-        session.act(Action::Chapter(0));
+        session.act(Action::Chapter(gameplay::ChapterId::at(0).expect("known chapter")));
         session.act(action);
         assert!(session.get::<Game>().accepts_turns(), "look around");
         assert!(!session.get::<Coach>().showing);
-        session.act(Action::Chapter(1));
+        session.act(Action::Chapter(gameplay::ChapterId::at(1).expect("known chapter")));
         session.act(action);
         assert!(!session.get::<Game>().accepts_turns(), "demonstrating R");
         session.settle();

@@ -437,8 +437,7 @@ fn draw_outcome(parent: &mut ChildSpawnerCommands, outcome: &Outcome, setup: Set
         title(p, headline);
         let result = format!("{} with {} moves", format_time(outcome.seconds), outcome.moves);
         text(p, &result);
-        let id = setup.board().unwrap_or_default();
-        let board = save.board(id);
+        let board = setup.board().and_then(|id| save.board(id.key()));
         if outcome.assisted {
             note(p, "This time does not go on the list after help, Undo or a pause.");
         } else if let Some(board) = board.filter(|_| outcome.solver == Solver::Human) {
@@ -555,7 +554,9 @@ fn draw_coach_finished(parent: &mut ChildSpawnerCommands, finished: Finished) {
                      one on your own in the Play tab. The Hint button is there if you get stuck.",
             );
             row(p, |p| {
-                let cross = Action::Chapter(CHAPTERS.len());
+                let cross = Action::Chapter(
+                    gameplay::ChapterId::at(CHAPTERS.len()).expect("known chapter"),
+                );
                 button(p, "Another one", cross, Style::Primary);
                 button(p, "Go to Play", Action::Setup(Setup::Random), Style::Raised);
             });
@@ -577,7 +578,12 @@ fn draw_coach_finished(parent: &mut ChildSpawnerCommands, finished: Finished) {
             title(p, &format!("{}: done", lessons::chapter_title(chapter)));
             if let Some(next) = next_chapter(finished) {
                 let label = format!("Next: {}", lessons::chapter_title(next));
-                button(p, &label, Action::Chapter(next), Style::Primary);
+                button(
+                    p,
+                    &label,
+                    Action::Chapter(gameplay::ChapterId::at(next).expect("known chapter")),
+                    Style::Primary,
+                );
             }
         }
     });
@@ -607,7 +613,12 @@ fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
             _ => format!("Go on with: {}", lessons::chapter_title(next)),
         };
         let chapter = if shown.chapters >= CHAPTER_COUNT { CHAPTERS.len() } else { next };
-        button(parent, &label, Action::Chapter(chapter), Style::Primary);
+        button(
+            parent,
+            &label,
+            Action::Chapter(gameplay::ChapterId::at(chapter).expect("known chapter")),
+            Style::Primary,
+        );
     }
 
     let current = coaching.and_then(|coach| match coach.mode {
@@ -633,7 +644,10 @@ fn draw_tutorial(parent: &mut ChildSpawnerCommands, shown: &Shown) {
                 let style = if is_current { Style::Selected } else { Style::Quiet };
                 let done = chapter < shown.chapters;
                 list.spawn((
-                    button_base(Action::Chapter(chapter), style),
+                    button_base(
+                        Action::Chapter(gameplay::ChapterId::at(chapter).expect("known chapter")),
+                        style,
+                    ),
                     Node {
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
@@ -803,7 +817,7 @@ fn draw_keys(parent: &mut ChildSpawnerCommands, keys: &[(&str, &str)]) {
 // --- Scores ------------------------------------------------------------------
 
 fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
-    let current = shown.screen.board;
+    let current = shown.screen.board.key();
     title(parent, "High scores");
     parent
         .spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(6), row_gap: px(6), ..default() })
@@ -820,7 +834,10 @@ fn draw_scores(parent: &mut ChildSpawnerCommands, shown: &Shown, save: &Save) {
                 }
                 let style = if id == current { Style::Selected } else { Style::Normal };
                 p.spawn((
-                    button_base(Action::Board(id), style),
+                    button_base(
+                        Action::Board(gameplay::BoardId::parse(id).expect("known board")),
+                        style,
+                    ),
                     Node { padding: UiRect::axes(px(12), px(7)), ..button_layout() },
                     children![(
                         Text::new(name),

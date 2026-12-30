@@ -12,8 +12,10 @@ use crate::view::Hand;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use bevy::time::Real;
-use cube::method::{self, Stage};
-use cube::{Cancellation, Cube, Limits, Pattern, Rot, SolveError, Solver, Turn, inverse_sequence};
+use cube::method;
+#[cfg(test)]
+use cube::method::Stage;
+use cube::{Cancellation, Cube, Limits, Rot, SolveError, Solver, Turn, inverse_sequence};
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -25,31 +27,8 @@ pub const INSPECTION_SECONDS: f32 = 15.0;
 /// Target zero spends the soft budget looking for improvements on an unsolved cube.
 pub const SHORT_SOLUTION_LIMITS: Limits = Limits { target: 0, time: Duration::from_millis(100) };
 
-/// Where the current position came from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Setup {
-    /// Turned freely from the solved cube.
-    Free,
-    Random,
-    Pattern(&'static Pattern),
-    /// A position in which this stage of the method comes next. The coach guides
-    /// through that stage only, or from there to the end.
-    Practice {
-        stage: Stage,
-        only: bool,
-    },
-}
-
-impl Setup {
-    /// Key of the high score list, for positions that have one.
-    pub fn board(self) -> Option<&'static str> {
-        match self {
-            Setup::Random => Some("random"),
-            Setup::Pattern(pattern) => Some(pattern.id),
-            Setup::Free | Setup::Practice { .. } => None,
-        }
-    }
-}
+use gameplay::PositionId;
+pub use gameplay::Setup;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Method {
@@ -101,6 +80,7 @@ struct Clock {
 
 #[derive(Resource)]
 pub struct Game {
+    position: PositionId,
     pub setup: Setup,
     pub phase: Phase,
     /// The setup turns, as shown to the user.
@@ -120,6 +100,7 @@ pub struct Game {
 impl Default for Game {
     fn default() -> Self {
         Game {
+            position: PositionId::default(),
             setup: Setup::Free,
             phase: Phase::Idle,
             scramble: Vec::new(),
@@ -177,7 +158,8 @@ impl Game {
     pub fn reset(&mut self, puzzle: &mut Puzzle, playback: &mut Playback, cube: Cube) {
         puzzle.reset(cube);
         playback.clear();
-        *self = Game::default();
+        self.position.replace();
+        *self = Game { position: self.position, ..default() };
     }
 
     pub fn undo(&mut self, puzzle: &mut Puzzle) {
@@ -193,7 +175,8 @@ impl Game {
 
     /// Gives up on what is being solved. The cube stays as it is.
     pub fn abandon(&mut self) {
-        *self = Game::default();
+        self.position.replace();
+        *self = Game { position: self.position, ..default() };
     }
 
     fn start_clock(&mut self, at: Duration) {
@@ -227,6 +210,7 @@ impl Jobs {
 // A task can be running synchronous CPU work when Bevy drops its future.
 // Signal the workers before releasing the task handle.
 struct Job<T> {
+    position: PositionId,
     cancel: Cancellation,
     task: Task<Result<T, SolveError>>,
 }
@@ -238,6 +222,7 @@ impl<T> Drop for Job<T> {
 }
 
 fn spawn_job<T: Send + 'static>(
+    position: PositionId,
     work: impl FnOnce(&Cancellation) -> Result<T, SolveError> + Send + 'static,
 ) -> Job<T> {
     let pool = AsyncComputeTaskPool::get();
@@ -252,7 +237,7 @@ fn spawn_job<T: Send + 'static>(
     // Headless tests explicitly tick this executor to control when results arrive.
     #[cfg(test)]
     let task = pool.spawn_local(job);
-    Job { cancel, task }
+    Job { position, cancel, task }
 }
 
 pub fn warm_up_solver() {
@@ -262,7 +247,8 @@ pub fn warm_up_solver() {
 /// Works out a starting position; [`collect_jobs`] then has it set up.
 pub fn begin(setup: Setup, game: &mut Game, jobs: &mut Jobs) {
     jobs.solution = None;
-    jobs.position = Some(spawn_job(move |cancel| {
+    game.position.replace();
+    jobs.position = Some(spawn_job(game.position, move |cancel| {
         let mut rng = fastrand::Rng::new();
         Ok(match setup {
             Setup::Free => (Cube::solved(), Vec::new()),
@@ -281,7 +267,7 @@ pub fn begin(setup: Setup, game: &mut Game, jobs: &mut Jobs) {
             }
         })
     }));
-    *game = Game { setup, phase: Phase::Preparing, ..default() };
+    *game = Game { position: game.position, setup, phase: Phase::Preparing, ..default() };
 }
 
 /// Lets the computer solve whatever is on the cube.
@@ -312,7 +298,11 @@ pub fn collect_jobs(
     } else if let Some(task) = &mut jobs.position
         && let Some(result) = block_on(poll_once(&mut task.task))
     {
+        let current = task.position == game.position;
         jobs.position = None;
+        if !current {
+            return;
+        }
         playback.clear();
         let (start, turns) = match result {
             Ok(data) => data,
@@ -333,7 +323,7 @@ pub fn collect_jobs(
     if game.phase == Phase::Computing && jobs.solution.is_none() && puzzle.is_idle() {
         let cube = puzzle.cube.clone();
         let method = game.method;
-        jobs.solution = Some(spawn_job(move |cancel| {
+        jobs.solution = Some(spawn_job(game.position, move |cancel| {
             Ok(match method {
                 Method::Shortest => {
                     let solution = SOLVER.solve(&cube, SHORT_SOLUTION_LIMITS, cancel)?;
@@ -352,7 +342,11 @@ pub fn collect_jobs(
     } else if let Some(task) = &mut jobs.solution
         && let Some(result) = block_on(poll_once(&mut task.task))
     {
+        let current = task.position == game.position;
         jobs.solution = None;
+        if !current {
+            return;
+        }
         let found = match result {
             Ok(found) => found,
             Err(error) => {
@@ -422,6 +416,7 @@ pub fn follow(
         if game.phase == Phase::Preparing {
             continue;
         }
+        game.position.advance();
         match by {
             By::Player | By::Undo => {
                 let moves = cube::move_count([turn]) as u32;
@@ -494,7 +489,9 @@ fn finish(solver: SolvedBy, game: &mut Game, save: &mut Save, sounds: &mut Messa
     let seconds = game.stop_clock();
     let (moves, assisted) = (game.moves, game.assisted);
     let place = match game.setup.board() {
-        Some(board) if !assisted => save.record(board, Entry { seconds, moves, solver, at: now() }),
+        Some(board) if !assisted => {
+            save.record(board.key(), Entry { seconds, moves, solver, at: now() })
+        }
         _ => None,
     };
     let record = place == Some(1) && solver == SolvedBy::Human;

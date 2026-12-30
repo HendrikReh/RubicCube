@@ -45,7 +45,7 @@ fn stopped_practice_does_not_start_the_coach() {
 fn replacing_a_pending_setup_discards_its_result() {
     for replacement in [
         Action::Reset,
-        Action::Chapter(0),
+        Action::Chapter(gameplay::ChapterId::at(0).expect("known chapter")),
         Action::Demo { sequence: "R U", yellow_up: false },
         Action::Stop,
         pattern("six-spots"),

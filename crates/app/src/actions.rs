@@ -16,6 +16,7 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use cube::method::{self, Stage};
 use cube::{Cube, Turn, Vec3i, inverse_sequence, parse_sequence};
+use gameplay::{BoardId, ChapterId};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -61,8 +62,8 @@ pub enum Action {
         sequence: &'static str,
         yellow_up: bool,
     },
-    Chapter(usize),
-    Board(&'static str),
+    Chapter(ChapterId),
+    Board(BoardId),
     /// Opens or closes the dialog.
     About(bool),
     /// Version and technical details, for the clipboard.
@@ -76,7 +77,7 @@ pub struct Screen {
     pub topic: Option<usize>,
     pub pieces: Option<Pieces>,
     pub demo: Option<&'static str>,
-    pub board: &'static str,
+    pub board: BoardId,
     pub about: bool,
     /// Whether copying the details worked, once that was tried.
     pub copied: Option<bool>,
@@ -89,7 +90,7 @@ impl Default for Screen {
             topic: None,
             pieces: None,
             demo: None,
-            board: "random",
+            board: BoardId::RANDOM,
             about: false,
             copied: None,
         }
@@ -186,14 +187,16 @@ pub fn perform(
                 };
                 game::begin(setup, &mut game, &mut jobs);
             }
-            Action::Chapter(chapter) if chapter < CHAPTERS.len() => {
+            Action::Chapter(id) if id.index() < CHAPTERS.len() => {
+                let chapter = id.index();
                 game.reset(&mut puzzle, &mut playback, Cube::solved());
                 screen.tab = Tab::Tutorial;
                 screen.demo = None;
                 screen.pieces = None;
                 coach.start_lesson(chapter);
             }
-            Action::Chapter(chapter) if chapter < CHAPTER_COUNT => {
+            Action::Chapter(id) => {
+                let chapter = id.index();
                 let stage = Stage::ALL[chapter - CHAPTERS.len()];
                 coach.stop();
                 playback.clear();
@@ -203,7 +206,6 @@ pub fn perform(
                 let setup = Setup::Practice { stage, only: false };
                 game::begin(setup, &mut game, &mut jobs);
             }
-            Action::Chapter(_) => {}
 
             Action::Solve(method) => {
                 let may_solve = game.accepts_turns() && !coach.is_guiding();

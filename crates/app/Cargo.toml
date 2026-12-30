@@ -13,6 +13,7 @@ repository.workspace = true
 script = []
 
 [dependencies]
+gameplay = { path = "../gameplay" }
 cube = { path = "../cube" }
 fastrand = "2"
 libc = "0.2"

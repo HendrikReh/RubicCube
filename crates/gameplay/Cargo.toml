@@ -1,0 +1,15 @@
+[package]
+name = "gameplay"
+description = "RubicCube session, timing and player intent rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+cube = { path = "../cube" }
+
+[lints]
+workspace = true

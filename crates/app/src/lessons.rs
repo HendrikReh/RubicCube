@@ -87,7 +87,8 @@ pub const CHAPTERS: [Chapter; 3] = [
     },
 ];
 
-pub const CHAPTER_COUNT: usize = CHAPTERS.len() + Stage::ALL.len();
+pub const CHAPTER_COUNT: usize = gameplay::ChapterId::COUNT;
+const _: () = assert!(CHAPTER_COUNT == CHAPTERS.len() + Stage::ALL.len());
 
 pub fn chapter_of(stage: Stage) -> usize {
     CHAPTERS.len() + stage as usize

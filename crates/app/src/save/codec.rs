@@ -76,7 +76,7 @@ fn boards<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Boards, D::Error
 }
 
 pub(super) fn known(id: &str) -> bool {
-    id == "random" || cube::patterns::by_id(id).is_some()
+    gameplay::BoardId::parse(id).is_some()
 }
 
 fn time(seconds: f32) -> bool {

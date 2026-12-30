@@ -28,8 +28,10 @@ fn invalid_solution_is_discarded_before_playback() {
     let mut session = tetris();
     let before = session.get::<Puzzle>().cube.clone();
     session.act(Action::Solve(Method::Shortest));
-    session.0.world_mut().resource_mut::<Jobs>().solution =
-        Some(spawn_job(|_| Ok(Found::Turns(parse_sequence("R").unwrap(), Duration::ZERO))));
+    let position = session.get::<Game>().position;
+    session.0.world_mut().resource_mut::<Jobs>().solution = Some(spawn_job(position, |_| {
+        Ok(Found::Turns(parse_sequence("R").unwrap(), Duration::ZERO))
+    }));
     session.settle();
     assert_eq!(session.get::<Puzzle>().cube, before);
     assert_eq!(session.get::<Game>().phase, Phase::Idle);
@@ -125,8 +127,9 @@ fn replacing_jobs_signals_the_workers_and_errors_never_score() {
     }
     let before = session.get::<Puzzle>().cube.clone();
     session.act(Action::Solve(Method::Shortest));
+    let position = session.get::<Game>().position;
     session.0.world_mut().resource_mut::<Jobs>().solution =
-        Some(spawn_job(|_| Err(SolveError::Exhausted)));
+        Some(spawn_job(position, |_| Err(SolveError::Exhausted)));
     session.settle();
     assert_eq!(session.get::<Game>().phase, Phase::Idle);
     assert_eq!(session.get::<Puzzle>().cube, before);
