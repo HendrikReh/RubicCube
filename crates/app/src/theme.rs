@@ -10,7 +10,6 @@ use cube::Face;
 pub const PANEL_WIDTH: f32 = 392.0;
 
 const FONT_FAMILY: &str = "Avenir Next";
-pub const FONT_FILE: &str = "/System/Library/Fonts/Avenir Next.ttc";
 
 pub const BACKDROP: Color = Color::srgb(0.420, 0.345, 0.510);
 pub const PLASTIC: Color = Color::srgb(0.055, 0.047, 0.066);

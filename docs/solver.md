@@ -15,6 +15,10 @@ A second check tests the live cube at the end of playback. Finishing the list
 of moves alone cannot earn a score. The [regression cases](../crates/app/src/game/tests/solving.rs)
 cover both methods across a corner, an invalid response and truncated playback.
 
+The app supplies [a scheduling hint](platform.md) to each search thread.
+The standalone solver and its benchmark inherit the operating system's
+default scheduling. Record that distinction when comparing timings.
+
 ## Request ownership
 
 [Requests](../crates/gameplay/src/request.rs) tracks one outstanding request

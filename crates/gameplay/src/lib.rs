@@ -7,6 +7,8 @@
 //! assert!(ChapterId::at(10).is_none());
 //! ```
 
+#![forbid(unsafe_code)]
+
 use cube::{Pattern, method::Stage, patterns};
 
 /// A persisted score key. Free play, lessons and practice have no board.

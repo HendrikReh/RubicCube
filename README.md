@@ -90,10 +90,9 @@ schema 4 and how older scores and tutorial progress are imported.
   that takes the pictures for the website.
 - `pages` is the website. GitHub publishes it after every push to `master`.
 
-For Apple silicon in particular: everything is compiled for the M1 and later
-(`.cargo/config.toml`), the solver runs six searches in parallel with a priority
-that puts them on the performance cores, rendering uses Metal, and the app
-draws only when something moves. When idle it uses a few percent of one core.
+The app targets the M1 and later (`.cargo/config.toml`) and renders with Metal.
+It requests interactive priority for six parallel searches. macOS chooses
+the cores. The app reduces its frame rate when idle.
 
 ## Licence
 

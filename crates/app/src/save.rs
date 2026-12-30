@@ -10,8 +10,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// In the user's home folder.
-pub const FOLDER: &str = "Library/Application Support/RubicCube";
+pub use crate::platform::FOLDER;
 
 use gameplay::{Completion, ComputerTimes, Scores};
 
@@ -130,8 +129,8 @@ impl Save {
     /// fails, leave the save without a destination so later writes are disabled.
     #[cfg(not(feature = "script"))]
     pub fn load() -> Save {
-        match std::env::home_dir() {
-            Some(home) => Save::load_from(&home.join(FOLDER).join("save.json")),
+        match crate::platform::save_folder() {
+            Some(folder) => Save::load_from(&folder.join("save.json")),
             None => Save::read_only(Problem::Unreadable),
         }
     }
@@ -252,15 +251,10 @@ fn format_hundredths(hundredths: u128) -> String {
 pub fn format_date(at: u64) -> String {
     const MONTHS: [&str; 12] =
         ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let time = at as libc::time_t;
-    // SAFETY: both pointers are valid for the call, and all-zero is a valid `tm`.
-    let local = unsafe {
-        let mut local: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&time, &mut local);
-        local
+    let Some((day, month, year)) = crate::platform::local_date(at) else {
+        return "—".to_owned();
     };
-    let month = MONTHS[local.tm_mon.clamp(0, 11) as usize];
-    format!("{} {month} {}", local.tm_mday, local.tm_year + 1900)
+    format!("{day} {} {year}", MONTHS[month])
 }
 
 #[cfg(test)]
@@ -277,6 +271,12 @@ mod tests {
 
     pub(super) fn entry(seconds: f32) -> gameplay::Score {
         gameplay::Score { elapsed: std::time::Duration::from_secs_f32(seconds), moves: 50, at: 0 }
+    }
+
+    #[test]
+    fn unavailable_local_dates_have_a_placeholder() {
+        assert_eq!(format_date(u64::MAX), "—");
+        assert_eq!(format_date(i64::MAX as u64), "—");
     }
 
     #[test]

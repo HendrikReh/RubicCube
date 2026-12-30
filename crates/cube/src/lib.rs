@@ -7,6 +7,8 @@
 //! * [`method`] solves layer by layer like a person and explains each step.
 //! * [`patterns`] holds the named starting positions.
 
+#![forbid(unsafe_code)]
+
 mod contract;
 mod cubie;
 mod geometry;

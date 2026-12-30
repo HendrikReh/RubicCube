@@ -69,7 +69,7 @@ fn fixture_path(path: &Path) -> Option<PathBuf> {
     }
     // A user can move Application Support to another volume and leave a
     // directory link behind. Compare directories before opening any save.
-    let personal = std::env::home_dir()?.join(crate::save::FOLDER);
+    let personal = crate::platform::save_folder()?;
     match personal.canonicalize() {
         Ok(actual) if folder.starts_with(&actual) => return None,
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return None,
@@ -358,7 +358,7 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
         // Solves the cube through the game as if by hand, using a short solution.
         "solve" => {
             let cube = world.resource::<Puzzle>().cube.clone();
-            let result = cube::Solver::new().solve(
+            let result = crate::platform::solver().solve(
                 &cube,
                 crate::game::SHORT_SOLUTION_LIMITS,
                 &cube::Cancellation::default(),
@@ -387,32 +387,13 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
         "quit" => {
             world.write_message(AppExit::Success);
         }
-        "terminate" => terminate(),
+        "terminate" => {
+            if !crate::platform::request_termination() {
+                error!("Cannot request AppKit termination from this thread");
+                world.write_message(AppExit::error());
+            }
+        }
         other => panic!("unknown command {other:?}"),
-    }
-}
-
-/// `[NSApp terminate:nil]`, which is what the Quit menu item sends. As there, it
-/// comes from the event loop and not from the middle of a frame.
-fn terminate() {
-    use std::ffi::{CStr, c_char, c_void};
-    #[link(name = "objc")]
-    unsafe extern "C" {
-        fn objc_getClass(name: *const c_char) -> *mut c_void;
-        fn sel_registerName(name: *const c_char) -> *mut c_void;
-        fn objc_msgSend();
-    }
-    type Send0 = unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void;
-    type Perform = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, bool);
-    let selector = |name: &CStr| unsafe { sel_registerName(name.as_ptr()) };
-    // Exclusive systems run on the main thread, as AppKit demands.
-    unsafe {
-        let send0: Send0 = std::mem::transmute(objc_msgSend as *const c_void);
-        let perform: Perform = std::mem::transmute(objc_msgSend as *const c_void);
-        let class = objc_getClass(c"NSApplication".as_ptr());
-        let app = send0(class, selector(c"sharedApplication"));
-        let later = selector(c"performSelectorOnMainThread:withObject:waitUntilDone:");
-        perform(app, later, selector(c"terminate:"), std::ptr::null_mut(), false);
     }
 }
 
@@ -468,6 +449,17 @@ fn find_button(world: &mut World, label: &str) -> Option<Vec2> {
         let (node, transform) = buttons.get(world, entity).ok()?;
         (node.size().x > 0.0).then(|| transform.translation * node.inverse_scale_factor())
     })
+}
+
+#[test]
+fn terminate_off_main_thread_exits_with_an_error() {
+    std::thread::spawn(|| {
+        let mut app = App::new();
+        run_line(app.world_mut(), "terminate");
+        assert_eq!(app.should_exit(), Some(AppExit::error()));
+    })
+    .join()
+    .unwrap();
 }
 
 #[test]

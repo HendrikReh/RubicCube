@@ -39,7 +39,7 @@ impl Plugin for SessionPlugin {
 }
 
 /// Building the tables takes a moment, so it happens once, in the background.
-static SOLVER: LazyLock<Solver> = LazyLock::new(Solver::new);
+static SOLVER: LazyLock<Solver> = LazyLock::new(crate::platform::solver);
 
 use gameplay::{Completion, ComputerClock, ComputerTimes, PaceClass, Request, Requests, Work};
 pub use gameplay::{Method, Phase, Setup};

@@ -65,6 +65,7 @@ impl Solution {
 /// Move and pruning tables. Building them takes a fraction of a second in an
 /// optimised build; create one and share it.
 pub struct Solver {
+    worker_start: fn(),
     twist_moves: Vec<[u16; 18]>,
     flip_moves: Vec<[u16; 18]>,
     slice_moves: Vec<[u16; 18]>,
@@ -110,6 +111,7 @@ impl Solver {
             });
 
         Solver {
+            worker_start: || {},
             twist_moves,
             flip_moves,
             slice_moves,
@@ -123,6 +125,13 @@ impl Solver {
             edge_slice,
             solved_slice,
         }
+    }
+
+    /// Run a caller's scheduling hint once inside each scoped search thread.
+    /// The hook must return promptly and must not panic. Table builders skip it.
+    pub fn with_worker_start(mut self, hook: fn()) -> Self {
+        self.worker_start = hook;
+        self
     }
 
     /// Solves a cube held in any orientation. The turns are named in the frame
@@ -198,7 +207,7 @@ impl Solver {
             for (position, by, inverted) in views {
                 let shared = &shared;
                 scope.spawn(move || {
-                    prefer_performance_cores();
+                    (self.worker_start)();
                     Worker::new(self, shared, *position, *by, *inverted).run();
                 });
             }
@@ -208,19 +217,6 @@ impl Solver {
             return Err(SolveError::Exhausted);
         }
         Ok(shared.turns.into_inner().expect("no worker panicked"))
-    }
-}
-
-/// Asks the scheduler for the performance cores: the user is waiting for this.
-fn prefer_performance_cores() {
-    #[cfg(target_os = "macos")]
-    {
-        const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
-        unsafe extern "C" {
-            fn pthread_set_qos_class_self_np(class: u32, relative_priority: i32) -> i32;
-        }
-        // SAFETY: affects only the calling thread; failure is harmless.
-        unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) };
     }
 }
 
@@ -618,6 +614,21 @@ fn distances<const M: usize>(a: &[[u16; M]], b: &[[u16; M]], goal: usize) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caller_hook_runs_once_per_search_thread() {
+        use std::sync::atomic::AtomicUsize;
+
+        static STARTS: AtomicUsize = AtomicUsize::new(0);
+        let solver = Solver::new().with_worker_start(|| {
+            STARTS.fetch_add(1, Relaxed);
+        });
+        let cancel = Cancellation::default();
+        solver.solve(&Cube::default(), Limits::default(), &cancel).unwrap();
+        assert_eq!(STARTS.load(Relaxed), 6);
+        solver.random_scramble(&mut fastrand::Rng::with_seed(8), &cancel).unwrap();
+        assert_eq!(STARTS.load(Relaxed), 8);
+    }
 
     #[test]
     fn cancellation_interrupts_recursion_in_each_phase() {

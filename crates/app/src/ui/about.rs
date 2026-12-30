@@ -2,11 +2,11 @@
 
 use super::widgets::*;
 use crate::actions::{Action, Screen};
+use crate::platform::SystemInfo;
 use crate::{save, theme};
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
 use cube::Face;
-use std::ffi::CStr;
 
 type Fact = (&'static str, String);
 
@@ -42,13 +42,17 @@ impl Facts {
 
 pub fn prepare(mut commands: Commands, graphics: Option<Res<RenderAdapterInfo>>) {
     let graphics = graphics.map(|g| format!("{}, {:?}", g.name, g.backend));
-    commands.insert_resource(Facts { shown: shown(graphics.clone()), report: report(graphics) });
+    let info = SystemInfo::read();
+    commands.insert_resource(Facts {
+        shown: shown(&info, graphics.clone()),
+        report: report(&info, graphics),
+    });
 }
 
 /// At most one for every colour of the cube.
-fn shown(graphics: Option<String>) -> Vec<Fact> {
+fn shown(info: &SystemInfo, graphics: Option<String>) -> Vec<Fact> {
     known([
-        ("System", system()),
+        ("System", system(info)),
         ("Graphics", graphics),
         ("Engine", Some(concat!("Bevy ", env!("BEVY_VERSION"), ", written in Rust").to_owned())),
         ("Made with", Some("Blender for the models, synthesised sounds".to_owned())),
@@ -58,12 +62,12 @@ fn shown(graphics: Option<String>) -> Vec<Fact> {
 }
 
 /// What helps to find a bug, and nothing about the user.
-fn report(graphics: Option<String>) -> String {
-    let cores = system_number(c"hw.physicalcpu").map(|n| format!("{n} cores"));
-    let chip = [system_text(c"machdep.cpu.brand_string"), cores];
+fn report(info: &SystemInfo, graphics: Option<String>) -> String {
+    let cores = info.cores.map(|n| format!("{n} cores"));
+    let chip = [info.chip.as_deref(), cores.as_deref()];
     let engine = concat!("Bevy ", env!("BEVY_VERSION"), ", Rust ", env!("RUST_VERSION"));
     let facts = known([
-        ("System", system()),
+        ("System", system(info)),
         ("Chip", Some(chip.into_iter().flatten().collect::<Vec<_>>().join(", "))),
         ("Graphics", graphics),
         ("Engine", Some(engine.to_owned())),
@@ -78,8 +82,8 @@ fn known<const N: usize>(facts: [(&'static str, Option<String>); N]) -> Vec<Fact
     facts.into_iter().filter_map(known).collect()
 }
 
-fn system() -> Option<String> {
-    system_text(c"kern.osproductversion").map(|v| format!("macOS {v}"))
+fn system(info: &SystemInfo) -> Option<String> {
+    info.version.as_deref().map(|v| format!("macOS {v}"))
 }
 
 /// "0.1.0 (9216a58)", with the commit it was built from.
@@ -237,42 +241,21 @@ fn column(row_gap: Val) -> Node {
     Node { flex_direction: FlexDirection::Column, row_gap, ..default() }
 }
 
-/// A text that macOS knows about this computer.
-fn system_text(name: &CStr) -> Option<String> {
-    let mut value = [0u8; 128];
-    let size = system_value(name, &mut value)?;
-    let text = CStr::from_bytes_until_nul(&value[..size]).ok()?;
-    Some(text.to_str().ok()?.trim().to_owned())
-}
-
-fn system_number(name: &CStr) -> Option<i32> {
-    let mut value = [0u8; 4];
-    (system_value(name, &mut value)? == value.len()).then(|| i32::from_ne_bytes(value))
-}
-
-/// Returns how much of `value` was filled in.
-fn system_value(name: &CStr, value: &mut [u8]) -> Option<usize> {
-    let mut size = value.len();
-    // SAFETY: the name ends with a zero, and `size` says how much fits.
-    let result = unsafe {
-        libc::sysctlbyname(
-            name.as_ptr(),
-            value.as_mut_ptr().cast(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    (result == 0).then_some(size)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn sample() -> SystemInfo {
+        SystemInfo {
+            version: Some("26.4".into()),
+            chip: Some("Apple M4 Pro".into()),
+            cores: Some(12),
+        }
+    }
+
     #[test]
     fn has_a_colour_for_every_fact() {
-        let facts = shown(Some("Apple M4 Pro, Metal".into()));
+        let facts = shown(&sample(), Some("Apple M4 Pro, Metal".into()));
         let labels: Vec<_> = facts.iter().map(|(label, _)| *label).collect();
         assert_eq!(labels, ["System", "Graphics", "Engine", "Made with", "Scores", "Source"]);
         assert_eq!(labels.len(), Face::ALL.len());
@@ -281,15 +264,20 @@ mod tests {
 
     #[test]
     fn leaves_out_what_is_unknown() {
-        assert_eq!(system_text(c"rubiccube.nothing"), None);
-        assert_eq!(system_number(c"rubiccube.nothing"), None);
-        assert!(shown(None).iter().all(|(label, _)| *label != "Graphics"));
-        assert!(!report(None).contains("Graphics"));
+        let unknown = SystemInfo::default();
+        let facts = shown(&unknown, None);
+        let labels: Vec<_> = facts.iter().map(|(label, _)| *label).collect();
+        assert_eq!(labels, ["Engine", "Made with", "Scores", "Source"]);
+        let text = report(&unknown, None);
+        assert_eq!(text.lines().count(), 2);
+        assert!(text.lines().nth(1).unwrap().starts_with("Engine: "));
+        let partial = SystemInfo { cores: Some(8), ..unknown };
+        assert!(report(&partial, None).contains("Chip: 8 cores\n"));
     }
 
     #[test]
     fn reports_what_helps_with_a_bug() {
-        let report = report(Some("Apple M4 Pro, Metal".into()));
+        let report = report(&sample(), Some("Apple M4 Pro, Metal".into()));
         let lines: Vec<_> = report.lines().collect();
         assert_eq!(lines.len(), 5);
         assert!(lines[0].starts_with(concat!("RubicCube ", env!("CARGO_PKG_VERSION"))));

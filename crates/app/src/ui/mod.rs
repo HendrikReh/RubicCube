@@ -13,7 +13,7 @@ pub(crate) use {
     widgets::activate,
 };
 
-use crate::theme;
+use crate::platform::FONT_FILE;
 use bevy::camera::CameraOutputMode;
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::prelude::*;
@@ -31,9 +31,9 @@ pub struct UiPlugin;
 struct InterfaceFont(#[expect(dead_code)] Handle<Font>);
 
 fn load_font(mut commands: Commands, mut fonts: ResMut<Assets<Font>>) {
-    match std::fs::read(theme::FONT_FILE) {
+    match std::fs::read(FONT_FILE) {
         Ok(data) => commands.insert_resource(InterfaceFont(fonts.add(Font::from_bytes(data)))),
-        Err(error) => warn!("{}: {error}", theme::FONT_FILE),
+        Err(error) => warn!("{FONT_FILE}: {error}"),
     }
 }
 

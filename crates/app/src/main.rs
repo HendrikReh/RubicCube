@@ -6,6 +6,7 @@ mod frame;
 mod game;
 mod input;
 pub(crate) use gameplay::lessons;
+mod platform;
 mod playback;
 mod puzzle;
 mod save;
