@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fast Shift and Command shortcuts now follow key order even when released in the same frame. Releasing and pressing again quickly no longer leaves a layer stuck.
+
 - Tutorial chapters and practice stages now keep separate results. Introductory lessons resume at task boundaries. Doing all the turns yourself earns Independent, which survives a later assisted attempt.
 - Save version 4 retains historical chapter marks separately. Opening an older save keeps the original file until the next change.
 - The coach handles queued turns, corrections and rotations across tasks. Finished lessons release the camera and shortcuts.

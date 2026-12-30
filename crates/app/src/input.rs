@@ -40,12 +40,22 @@ impl Plugin for PointerPlugin {
 fn shortcuts(
     mut keys: MessageReader<KeyboardInput>,
     held: Res<ButtonInput<KeyCode>>,
+    mut modifiers: Local<[bool; 4]>,
     screen: Res<Screen>,
     mut actions: MessageWriter<Action>,
 ) {
-    let command = held.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight]);
-    let shift = held.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    const MODIFIERS: [KeyCode; 4] =
+        [KeyCode::ShiftLeft, KeyCode::ShiftRight, KeyCode::SuperLeft, KeyCode::SuperRight];
+    // ButtonInput already reflects the end of the frame. Start with the
+    // previous frame and replay both edges, including each side separately.
     for key in keys.read() {
+        if let Some(index) = MODIFIERS.iter().position(|code| *code == key.key_code) {
+            modifiers[index] = key.state == ButtonState::Pressed;
+            continue;
+        }
+        let [left_shift, right_shift, left_command, right_command] = *modifiers;
+        let shift = left_shift || right_shift;
+        let command = left_command || right_command;
         if key.state != ButtonState::Pressed || key.repeat {
             continue;
         }
@@ -84,6 +94,8 @@ fn shortcuts(
         };
         actions.write(action);
     }
+    // Bevy may clear pressed keys on focus loss without individual releases.
+    *modifiers = MODIFIERS.map(|code| held.pressed(code));
 }
 
 /// What the pressed pointer is doing.
@@ -150,6 +162,26 @@ fn pointer(
     let (camera, camera_transform) = *camera;
     let cursor = cursor.0;
 
+    // Both edges can arrive in one update. Finish the previous gesture
+    // before a new hit test can replace the hand that owns a held layer.
+    let down = buttons.pressed(MouseButton::Left);
+    if (buttons.just_released(MouseButton::Left) || !down) && !matches!(*hand, Hand::Free) {
+        match std::mem::take(&mut *hand) {
+            Hand::Turning { speed, since, .. } => {
+                actions.write(Action::Release { speed, since });
+            }
+            Hand::LookingAround { .. } => {
+                if let Some(home) = view.home {
+                    view.look(home);
+                }
+            }
+            Hand::OnSticker { .. } | Hand::Free => {}
+        }
+    }
+    if !down {
+        return;
+    }
+
     if buttons.just_pressed(MouseButton::Left)
         && let Some(cursor) = cursor
     {
@@ -168,23 +200,6 @@ fn pointer(
                 _ => Hand::LookingAround { last: cursor },
             };
         }
-    }
-
-    if !buttons.pressed(MouseButton::Left) {
-        match *hand {
-            Hand::Free => return,
-            Hand::Turning { speed, since, .. } => {
-                actions.write(Action::Release { speed, since });
-            }
-            Hand::LookingAround { .. } => {
-                if let Some(home) = view.home {
-                    view.look(home);
-                }
-            }
-            Hand::OnSticker { .. } => {}
-        }
-        *hand = Hand::Free;
-        return;
     }
 
     let Some(cursor) = cursor else { return };

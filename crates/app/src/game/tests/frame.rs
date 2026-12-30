@@ -156,3 +156,110 @@ fn muted_events_are_drained_and_each_new_motion_plays_once() {
     session.frame(250);
     assert_eq!(players(&mut session), 5);
 }
+
+#[test]
+fn buffered_modifiers_apply_at_the_key_press() {
+    use ButtonState::{Pressed, Released};
+    let mut session = Session::new();
+    for (key_code, logical_key, state) in [
+        (KeyCode::ShiftLeft, Key::Shift, Pressed),
+        (KeyCode::ShiftRight, Key::Shift, Pressed),
+        (KeyCode::ShiftLeft, Key::Shift, Released),
+        (KeyCode::KeyR, Key::Character("r".into()), Pressed),
+        (KeyCode::ShiftRight, Key::Shift, Released),
+        (KeyCode::KeyU, Key::Character("u".into()), Pressed),
+        (KeyCode::SuperRight, Key::Super, Pressed),
+        (KeyCode::KeyZ, Key::Character("z".into()), Pressed),
+        (KeyCode::SuperRight, Key::Super, Released),
+    ] {
+        session.0.world_mut().write_message(KeyboardInput {
+            key_code,
+            logical_key,
+            state,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+    }
+    session.frame(250);
+    let actions = session.get::<Messages<Action>>();
+    assert_eq!(
+        actions.get_cursor().read(actions).copied().collect::<Vec<_>>(),
+        [Action::Turn("R'".parse().unwrap()), Action::Turn("U".parse().unwrap()), Action::Undo]
+    );
+}
+
+#[cfg(feature = "script")]
+#[test]
+fn scripted_shift_can_end_before_the_next_letter_in_a_frame() {
+    let mut session = Session::new();
+    let world = session.0.world_mut();
+    world.spawn((Window::default(), bevy::window::PrimaryWindow));
+    world.init_resource::<Messages<bevy::window::WindowEvent>>();
+    assert!(crate::script::run_line(world, "type Rr"));
+    session.frame(250);
+    assert_eq!(session.get::<Game>().session.moves(), 2);
+    assert!(session.get::<Puzzle>().cube.is_solved());
+}
+
+#[test]
+fn release_and_repress_cannot_orphan_a_held_layer() {
+    let mut session = with_pointer();
+    mouse(&mut session, 400., 250., true);
+    mouse(&mut session, 425., 250., true);
+    mouse(&mut session, 680., 250., true);
+    assert!(session.get::<Puzzle>().is_held());
+    let world = session.0.world_mut();
+    world.write_message(CursorMoved {
+        window: Entity::PLACEHOLDER,
+        position: Vec2::new(400., 250.),
+        delta: None,
+    });
+    let mut buttons = world.resource_mut::<ButtonInput<MouseButton>>();
+    buttons.clear();
+    buttons.release(MouseButton::Left);
+    buttons.press(MouseButton::Left);
+    session.frame(16);
+    assert!(!session.get::<Puzzle>().is_held());
+    assert_eq!(session.get::<Messages<Accepted>>().len(), 1);
+    mouse(&mut session, 400., 250., false);
+    session.frame(250);
+    assert!(session.get::<Puzzle>().is_idle());
+    assert_eq!(session.get::<Game>().session.moves(), 1);
+}
+
+#[test]
+fn held_shift_is_forgotten_when_bevy_releases_keys_on_focus_loss() {
+    use bevy::input::keyboard::{KeyboardFocusLost, keyboard_input_system};
+    let mut session = Session::new();
+    session
+        .0
+        .init_resource::<ButtonInput<Key>>()
+        .add_message::<KeyboardFocusLost>()
+        .add_systems(PreUpdate, keyboard_input_system);
+    let press = |session: &mut Session, key_code, logical_key| {
+        session.0.world_mut().write_message(KeyboardInput {
+            key_code,
+            logical_key,
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        session.frame(16);
+    };
+    let mut cursor = session.get::<Messages<Action>>().get_cursor();
+    press(&mut session, KeyCode::ShiftLeft, Key::Shift);
+    press(&mut session, KeyCode::KeyR, Key::Character("r".into()));
+    assert_eq!(
+        cursor.read(session.get::<Messages<Action>>()).next(),
+        Some(&Action::Turn("R'".parse().unwrap()))
+    );
+    session.0.world_mut().write_message(KeyboardFocusLost);
+    session.frame(16);
+    press(&mut session, KeyCode::KeyU, Key::Character("u".into()));
+    assert_eq!(
+        cursor.read(session.get::<Messages<Action>>()).next(),
+        Some(&Action::Turn("U".parse().unwrap()))
+    );
+}

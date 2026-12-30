@@ -49,11 +49,15 @@ projected pointer input or audio output when needed.
 ## Input, animation and sound
 
 [InputPlugin and PointerPlugin](../crates/app/src/input.rs) translate logical
-letters and cursor positions. Ignore keyboard repeats. Keep a press undecided
+letters and cursor positions. Ignore keyboard repeats. Replay Shift and
+Command edges in event order, then reconcile with Bevy's pressed keys for
+the next frame so a focus loss clears modifiers. Keep a press undecided
 until it travels seven logical pixels and the puzzle is idle. Project the
 sticker tangent into the viewport. While held, a layer follows the pointer
 without changing the settled cube. Release sends one action carrying speed
-and the threshold time. An interruption clears the hand first. Orbit and
+and the threshold time. An interruption clears the hand first.
+A release followed by another press in one update finishes the old hand
+before assigning the next one. Orbit and
 wheel movement affect the view directly. Outside the cube viewport the
 wheel remains available for scrolling the panel.
 
