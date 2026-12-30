@@ -1,5 +1,5 @@
 use super::*;
-use crate::view::Hand;
+use crate::input::Hand;
 use gameplay::Reason;
 
 fn ready() -> Session {

@@ -2,8 +2,8 @@
 //! input so an OS-generated button release cannot commit an unfinished drag.
 
 use crate::game::Game;
+use crate::input::Hand;
 use crate::puzzle::Puzzle;
-use crate::view::Hand;
 use bevy::prelude::*;
 use bevy::window::WindowFocused;
 use std::time::Duration;

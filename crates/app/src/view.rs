@@ -1,21 +1,15 @@
-//! Looking at the cube and turning it by hand: mouse and trackpad.
-//!
-//! The cube turns in front of a fixed camera, like a cube held in the hand, so
-//! the studio's reflections glide over the tiles.
+//! The cube turns in front of a fixed camera so the studio reflections
+//! glide over the tiles. The gesture adapter owns pointer state.
 
-use crate::actions::{Action, Screen};
 use crate::coach::Coach;
 use crate::frame::Frame;
 use crate::game::Game;
+use crate::input::Hand;
 use crate::playback::Playback;
-use crate::puzzle::{Puzzle, axis_vector};
-use crate::scene::{CubeRoot, MainCamera};
-use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
-use bevy::picking::hover::HoverMap;
-use bevy::picking::pointer::PointerId;
+use crate::puzzle::Puzzle;
+use crate::scene::MainCamera;
 use bevy::prelude::*;
-use bevy::window::CursorMoved;
-use cube::{Axis, Rot, Vec3i};
+use cube::{Axis, Rot};
 use std::f32::consts::FRAC_PI_2;
 
 pub struct ViewPlugin;
@@ -24,19 +18,9 @@ impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
         use crate::{actions, scene};
         app.init_resource::<View>()
-            .init_resource::<Hand>()
             .init_resource::<scene::Highlight>()
             .add_systems(Update, (actions::hold_still, settle).chain().in_set(Frame::View))
             .add_systems(Update, actions::point_out.in_set(Frame::Presentation));
-    }
-}
-
-pub struct PointerPlugin;
-
-impl Plugin for PointerPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<Cursor>()
-            .add_systems(Update, (follow_cursor, pointer, zoom).chain().in_set(Frame::Pointer));
     }
 }
 
@@ -71,7 +55,6 @@ impl View {
     pub const RIGHT: Vec2 = Vec2::new(-0.62, 0.50);
     /// Shows the left side instead, for steps that work there.
     pub const LEFT: Vec2 = Vec2::new(0.62, 0.50);
-    const PITCH_LIMIT: f32 = 1.35;
 
     pub fn rotation(&self) -> Quat {
         Quat::from_rotation_x(self.pitch) * Quat::from_rotation_y(self.yaw)
@@ -79,6 +62,19 @@ impl View {
 
     pub fn look(&mut self, at: Vec2) {
         self.target = at;
+    }
+
+    pub fn orbit(&mut self, moved: Vec2) {
+        const PITCH_LIMIT: f32 = 1.35;
+        const RADIANS_PER_PIXEL: f32 = 0.0085;
+        self.target.x += moved.x * RADIANS_PER_PIXEL;
+        self.target.y =
+            (self.target.y + moved.y * RADIANS_PER_PIXEL).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        self.travelled += moved.length() * RADIANS_PER_PIXEL;
+    }
+
+    pub fn zoom_by(&mut self, amount: f32) {
+        self.zoom = (self.zoom * (amount * 0.08).exp()).clamp(0.55, 1.5);
     }
 
     pub fn is_moving(&self) -> bool {
@@ -111,214 +107,6 @@ impl Default for View {
             aspect: 1.0,
             home: None,
             travelled: 0.0,
-        }
-    }
-}
-
-/// What the pressed pointer is doing.
-#[derive(Resource, Default)]
-pub enum Hand {
-    #[default]
-    Free,
-    LookingAround {
-        last: Vec2,
-    },
-    /// On a sticker, but it is not clear yet which way the layer should go.
-    OnSticker {
-        start: Vec2,
-        point: Vec3,
-        normal: Vec3,
-        cell: Vec3i,
-    },
-    Turning {
-        since: std::time::Duration,
-        start: Vec2,
-        /// Direction on screen in which the layer moves.
-        along: Vec2,
-        radians_per_pixel: f32,
-        /// Recent angular speed, for flicks.
-        speed: f32,
-        angle: f32,
-    },
-}
-
-/// Movement in pixels before a press on a sticker becomes a turn.
-const DRAG_THRESHOLD: f32 = 7.0;
-
-/// Where the pointer was last seen, in logical pixels of the window. During a
-/// drag it may be outside.
-#[derive(Resource, Default)]
-pub struct Cursor(Option<Vec2>);
-
-pub fn follow_cursor(mut moves: MessageReader<CursorMoved>, mut cursor: ResMut<Cursor>) {
-    if let Some(last) = moves.read().last() {
-        cursor.0 = Some(last.position);
-    }
-}
-
-pub fn pointer(
-    cursor: Res<Cursor>,
-    buttons: Res<ButtonInput<MouseButton>>,
-    camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
-    root: Single<&GlobalTransform, With<CubeRoot>>,
-    hover: Res<HoverMap>,
-    ui: Query<(), With<Node>>,
-    game: Res<Game>,
-    time: Res<Time>,
-    real: Res<Time<Real>>,
-    mut hand: ResMut<Hand>,
-    mut puzzle: ResMut<Puzzle>,
-    mut view: ResMut<View>,
-    coach: Res<Coach>,
-    screen: Res<Screen>,
-    mut actions: MessageWriter<Action>,
-) {
-    if screen.about {
-        return;
-    }
-    let (camera, camera_transform) = *camera;
-    let cursor = cursor.0;
-
-    if buttons.just_pressed(MouseButton::Left)
-        && let Some(cursor) = cursor
-    {
-        let over_ui =
-            hover.get(&PointerId::Mouse).is_some_and(|hits| hits.keys().any(|e| ui.contains(*e)));
-        let in_scene = camera.logical_viewport_rect().is_some_and(|rect| rect.contains(cursor));
-        if in_scene && !over_ui {
-            let hit = camera
-                .viewport_to_world(camera_transform, cursor)
-                .ok()
-                .and_then(|ray| hit_cube(ray, &root));
-            *hand = match hit {
-                Some((point, normal, cell)) if game.accepts_turns(&coach) => {
-                    Hand::OnSticker { start: cursor, point, normal, cell }
-                }
-                _ => Hand::LookingAround { last: cursor },
-            };
-        }
-    }
-
-    if !buttons.pressed(MouseButton::Left) {
-        match *hand {
-            Hand::Free => return,
-            Hand::Turning { speed, since, .. } => {
-                actions.write(Action::Release { speed, since });
-            }
-            Hand::LookingAround { .. } => {
-                if let Some(home) = view.home {
-                    view.look(home);
-                }
-            }
-            Hand::OnSticker { .. } => {}
-        }
-        *hand = Hand::Free;
-        return;
-    }
-
-    let Some(cursor) = cursor else { return };
-    match &mut *hand {
-        Hand::Free => {}
-        Hand::LookingAround { last } => {
-            let moved = cursor - *last;
-            if moved != Vec2::ZERO {
-                *last = cursor;
-                view.target.x += moved.x * 0.0085;
-                view.target.y =
-                    (view.target.y + moved.y * 0.0085).clamp(-View::PITCH_LIMIT, View::PITCH_LIMIT);
-                view.travelled += moved.length() * 0.0085;
-            }
-        }
-        Hand::OnSticker { start, point, normal, cell } => {
-            let moved = cursor - *start;
-            // While another layer settles, wait and take hold right after.
-            if moved.length() < DRAG_THRESHOLD || !puzzle.is_idle() {
-                return;
-            }
-            let on_screen =
-                |p: Vec3| camera.world_to_viewport(camera_transform, root.transform_point(p)).ok();
-            let best = Axis::ALL
-                .into_iter()
-                .map(axis_vector)
-                .filter(|t| t.dot(*normal).abs() < 0.5)
-                .filter_map(|tangent| {
-                    let per_unit =
-                        on_screen(*point + tangent * 0.5)? - on_screen(*point - tangent * 0.5)?;
-                    let fit = moved.dot(per_unit.normalize_or_zero()).abs();
-                    Some((fit, tangent, per_unit))
-                })
-                .max_by(|a, b| a.0.total_cmp(&b.0));
-            let Some((_, tangent, per_unit)) = best else { return };
-            // Turning by a positive angle about this axis moves the grabbed
-            // point along the tangent.
-            let about = normal.cross(tangent);
-            let index = about.abs().max_position();
-            let sign = about[index].signum();
-            let axis = Axis::ALL[index];
-            if game.accepts_turns(&coach) && puzzle.grab(axis, 1 << (cell[index] + 1)) {
-                *hand = Hand::Turning {
-                    since: real.elapsed(),
-                    start: *start,
-                    along: per_unit.normalize_or_zero(),
-                    radians_per_pixel: sign * FRAC_PI_2 / 2.3 / per_unit.length().max(1.0),
-                    speed: 0.0,
-                    angle: 0.0,
-                };
-            }
-        }
-        Hand::Turning { start, along, radians_per_pixel, speed, angle, .. } => {
-            let now = (cursor - *start).dot(*along) * *radians_per_pixel;
-            let dt = time.delta_secs().max(0.001);
-            *speed = speed.lerp((now - *angle) / dt, (dt * 25.0).min(1.0));
-            *angle = now;
-            puzzle.drag_to(now);
-        }
-    }
-}
-
-/// Where a ray meets the cube, in the cube's own frame: point, outward normal
-/// and the cell behind it.
-fn hit_cube(ray: Ray3d, root: &GlobalTransform) -> Option<(Vec3, Vec3, Vec3i)> {
-    const HALF: f32 = 1.52;
-    let to_local = root.affine().inverse();
-    let origin = to_local.transform_point3(ray.origin);
-    let direction = to_local.transform_vector3(*ray.direction);
-    let (mut near, mut far) = (f32::NEG_INFINITY, f32::INFINITY);
-    for i in 0..3 {
-        let a = (-HALF - origin[i]) / direction[i];
-        let b = (HALF - origin[i]) / direction[i];
-        near = near.max(a.min(b));
-        far = far.min(a.max(b));
-    }
-    if !(near <= far && near > 0.0) {
-        return None;
-    }
-    let point = origin + direction * near;
-    let index = point.abs().max_position();
-    let mut normal = Vec3::ZERO;
-    normal[index] = point[index].signum();
-    let cell = point.to_array().map(|c| c.round().clamp(-1.0, 1.0) as i8);
-    Some((point, normal, cell))
-}
-
-pub fn zoom(
-    mut wheel: MessageReader<MouseWheel>,
-    cursor: Res<Cursor>,
-    camera: Single<&Camera, With<MainCamera>>,
-    screen: Res<Screen>,
-    mut view: ResMut<View>,
-) {
-    for event in wheel.read() {
-        let over_scene = cursor
-            .0
-            .zip(camera.logical_viewport_rect())
-            .is_some_and(|(cursor, rect)| rect.contains(cursor));
-        if over_scene && !screen.about {
-            let amount = match event.unit {
-                MouseScrollUnit::Line => event.y * 0.5,
-                MouseScrollUnit::Pixel => event.y * 0.02,
-            };
-            view.zoom = (view.zoom * (amount * 0.08).exp()).clamp(0.55, 1.5);
         }
     }
 }
@@ -374,19 +162,5 @@ pub fn settle(
         let angle = quarters as f32 * FRAC_PI_2;
         view.yaw -= angle;
         view.target.x -= angle;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ray_hits_the_front() {
-        let ray = Ray3d::new(Vec3::new(1.0, -1.0, 10.0), Dir3::NEG_Z);
-        let (_, normal, cell) = hit_cube(ray, &GlobalTransform::IDENTITY).unwrap();
-        assert_eq!((normal, cell), (Vec3::Z, [1, -1, 1]));
-        let miss = Ray3d::new(Vec3::new(3.0, 0.0, 10.0), Dir3::NEG_Z);
-        assert!(hit_cube(miss, &GlobalTransform::IDENTITY).is_none());
     }
 }

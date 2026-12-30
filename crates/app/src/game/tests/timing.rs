@@ -1,5 +1,5 @@
 use super::*;
-use crate::view::Hand;
+use crate::input::Hand;
 use bevy::window::WindowFocused;
 use gameplay::Reason;
 

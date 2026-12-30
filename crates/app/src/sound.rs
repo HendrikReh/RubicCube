@@ -1,10 +1,13 @@
 //! Sound effects, synthesised by art/build_sounds.py.
 
+use crate::actions::{self, Accepted};
+use crate::frame::Frame;
 use crate::puzzle::{By, TurnBegan};
 use crate::save::Save;
 use bevy::asset::{embedded_asset, load_embedded_asset};
 use bevy::audio::Volume;
 use bevy::prelude::*;
+use gameplay::Command;
 
 /// Everything that makes a noise besides the cube itself.
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +18,24 @@ pub enum Sound {
     Wrong,
     Solved,
     Record,
+}
+
+/// Keep receipts and cues available even in a replay without an audio device.
+pub struct FeedbackPlugin;
+
+impl Plugin for FeedbackPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<Sound>()
+            .add_systems(Update, taps.in_set(Frame::Commands).after(actions::perform));
+    }
+}
+
+fn taps(mut receipts: MessageReader<Accepted>, mut sounds: MessageWriter<Sound>) {
+    for Accepted(command) in receipts.read() {
+        if !matches!(command, Command::Turn(_) | Command::Undo | Command::Forward | Command::Back) {
+            sounds.write(Sound::Tap);
+        }
+    }
 }
 
 pub struct SoundPlugin;

@@ -4,6 +4,7 @@ mod actions;
 mod coach;
 mod frame;
 mod game;
+mod input;
 pub(crate) use gameplay::lessons;
 mod playback;
 mod puzzle;
@@ -66,7 +67,7 @@ fn main() -> AppExit {
     .insert_resource(save)
     .add_plugins((
         frame::FramePlugin,
-        view::PointerPlugin,
+        input::PointerPlugin,
         scene::ScenePlugin,
         sound::SoundPlugin,
         ui::UiPlugin,
@@ -87,7 +88,7 @@ fn save_power(
     time: Res<Time<bevy::time::Real>>,
     puzzle: Res<puzzle::Puzzle>,
     view: Res<view::View>,
-    hand: Res<view::Hand>,
+    hand: Res<input::Hand>,
     game: Res<game::Game>,
     jobs: Res<game::Jobs>,
     mut settings: ResMut<WinitSettings>,
@@ -95,7 +96,7 @@ fn save_power(
 ) {
     let busy = !puzzle.is_idle()
         || view.is_moving()
-        || !matches!(*hand, view::Hand::Free)
+        || !matches!(*hand, input::Hand::Free)
         || game.clock_runs()
         || matches!(game.phase(), game::Phase::Inspecting { .. } | game::Phase::Preparing)
         || jobs.is_busy()

@@ -3,6 +3,7 @@
 use crate::coach::{Coach, Finished};
 use crate::frame::Frame;
 use crate::game::{Game, Jobs, Method, Phase, Setup};
+use crate::input::Hand;
 use crate::lessons::{Pieces, TopicId};
 use crate::playback::Playback;
 use crate::puzzle::{By, Pace, Puzzle, TurnBegan};
@@ -10,9 +11,7 @@ use crate::save::{Save, Speed};
 use crate::scene::Highlight;
 use crate::sound::Sound;
 use crate::ui::Facts;
-use crate::view::{Hand, View};
-use bevy::input::ButtonState;
-use bevy::input::keyboard::{Key, KeyboardInput};
+use crate::view::View;
 use bevy::prelude::*;
 use bevy::time::Real;
 use cube::method::{self, Stage};
@@ -25,10 +24,8 @@ impl Plugin for CommandPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Action>()
             .add_message::<Accepted>()
-            .add_message::<Sound>()
             .init_resource::<Screen>()
-            .add_systems(Update, shortcuts.in_set(Frame::Keyboard))
-            .add_systems(Update, (perform, taps).chain().in_set(Frame::Commands));
+            .add_systems(Update, perform.in_set(Frame::Commands));
     }
 }
 
@@ -116,57 +113,6 @@ impl Default for Screen {
     }
 }
 
-/// Read turns and shortcuts together so keys in one frame keep their order.
-/// Logical letters follow the player's keyboard layout.
-pub fn shortcuts(
-    mut keys: MessageReader<KeyboardInput>,
-    held: Res<ButtonInput<KeyCode>>,
-    screen: Res<Screen>,
-    mut actions: MessageWriter<Action>,
-) {
-    let command = held.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight]);
-    let shift = held.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-    for key in keys.read() {
-        if key.state != ButtonState::Pressed || key.repeat {
-            continue;
-        }
-        let action = match &key.logical_key {
-            Key::Escape | Key::Enter if screen.about => Action::About(false),
-            _ if screen.about => continue,
-            Key::Character(c) if command => match c.to_lowercase().as_str() {
-                "z" => Action::Undo,
-                "1" => Action::Tab(Tab::Play),
-                "2" => Action::Tab(Tab::Learn),
-                "3" => Action::Tab(Tab::Tutorial),
-                "4" => Action::Tab(Tab::Scores),
-                _ => continue,
-            },
-            Key::Character(c) => match c.to_lowercase().as_str() {
-                "n" => Action::Setup(Setup::Random),
-                "h" => Action::HintShortcut,
-                letter => {
-                    let symbol = match letter {
-                        "r" | "l" | "u" | "d" | "f" | "b" | "m" | "e" | "s" => {
-                            letter.to_uppercase()
-                        }
-                        "x" | "y" | "z" => letter.to_owned(),
-                        _ => continue,
-                    };
-                    let turn: Turn = symbol.parse().expect("all of these are turns");
-                    Action::Turn(if shift { turn.inverse() } else { turn })
-                }
-            },
-            Key::Backspace => Action::Undo,
-            Key::Escape => Action::Stop,
-            Key::Space => Action::PlayPause,
-            Key::ArrowRight => Action::Forward,
-            Key::ArrowLeft => Action::Back,
-            _ => continue,
-        };
-        actions.write(action);
-    }
-}
-
 /// The same facts drive panel availability and command acceptance. Rebuild
 /// between actions so a new lock or a pending Undo is visible immediately.
 pub fn controls(puzzle: &Puzzle, coach: &Coach, playback: &Playback, screen: &Screen) -> Controls {
@@ -188,14 +134,6 @@ pub fn controls(puzzle: &Puzzle, coach: &Coach, playback: &Playback, screen: &Sc
 /// One receipt per accepted gameplay command, in input order.
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Accepted(pub Command);
-
-pub fn taps(mut receipts: MessageReader<Accepted>, mut sounds: MessageWriter<Sound>) {
-    for Accepted(command) in receipts.read() {
-        if !matches!(command, Command::Turn(_) | Command::Undo | Command::Forward | Command::Back) {
-            sounds.write(Sound::Tap);
-        }
-    }
-}
 
 /// UI-only requests end here. Each gameplay action produces a single command.
 fn translate(

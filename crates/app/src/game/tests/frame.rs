@@ -1,7 +1,7 @@
 //! Frame traces shared across the original and modular schedules.
 use super::*;
 use crate::actions::{Accepted, Tab};
-use crate::view::{self, View};
+use crate::view::View;
 use bevy::camera::{CameraProjection, RenderTargetInfo};
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -55,7 +55,7 @@ fn with_pointer() -> Session {
         .init_resource::<HoverMap>()
         .add_message::<CursorMoved>()
         .add_message::<MouseWheel>()
-        .add_plugins(view::PointerPlugin);
+        .add_plugins(crate::input::PointerPlugin);
     let world = session.0.world_mut();
     let (mut camera, mut transform) =
         world.query::<(&mut Camera, &mut GlobalTransform)>().single_mut(world).unwrap();

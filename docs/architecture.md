@@ -45,3 +45,29 @@ though it runs on one thread for the controlled worker executor. It supplies
 the real and animation clocks, input messages, a clipboard, a camera and
 About facts. The [frame tests](../crates/app/src/game/tests/frame.rs) add
 projected pointer input or audio output when needed.
+
+## Input, animation and sound
+
+[InputPlugin and PointerPlugin](../crates/app/src/input.rs) translate logical
+letters and cursor positions. Ignore keyboard repeats. Keep a press undecided
+until it travels seven logical pixels and the puzzle is idle. Project the
+sticker tangent into the viewport. While held, a layer follows the pointer
+without changing the settled cube. Release sends one action carrying speed
+and the threshold time. An interruption clears the hand first. Orbit and
+wheel movement affect the view directly. Outside the cube viewport the
+wheel remains available for scrolling the panel.
+
+[Commands](../crates/app/src/actions.rs) turn a valid release into a move.
+When a replacement in the same batch cancels the gesture, the original start
+stays unpublished. [Animation](../crates/app/src/puzzle.rs) interpolates a
+held or settling layer and publishes each motion ID once on start and once
+on attached settlement. Keyboard backlog shortens the next turn. Replays
+use the virtual clock for interpolation and the real clock for timestamps.
+
+[FeedbackPlugin](../crates/app/src/sound.rs) translates accepted receipts
+to taps after command dispatch. Turn, Undo, Forward and Back use motion sounds
+instead. UI-only actions produce their own tap. Session and coaching effects
+can also request a cue. SoundPlugin owns the embedded samples and consumes
+both streams in PostUpdate. One turn start selects one sample, even when
+several turns finish together. Muting drains both streams so enabling sound
+cannot replay old signals. Scripted runs use silent global volume.
