@@ -363,9 +363,9 @@ pub fn point_out(
             Pieces::Corners => 3,
         };
         let cells: Vec<Vec3i> = Cube::solved()
-            .cubies
+            .cubies()
             .iter()
-            .map(|c| c.home)
+            .map(cube::Cubie::home)
             .filter(|home| home.iter().filter(|c| **c != 0).count() == sides)
             .collect();
         next.show(&cells);

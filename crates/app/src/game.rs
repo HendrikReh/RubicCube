@@ -382,12 +382,13 @@ pub fn follow(
         }
         match by {
             By::Player | By::Undo => {
-                if !turn.is_whole_cube() {
+                let moves = cube::move_count([turn]) as u32;
+                if moves != 0 {
                     // A turn and Solve can arrive together, before the clock starts.
                     if game.phase == Phase::Computing {
                         game.assisted = true;
                     }
-                    game.moves += 1;
+                    game.moves += moves;
                 }
                 if *by == By::Player {
                     game.history.push(*turn);

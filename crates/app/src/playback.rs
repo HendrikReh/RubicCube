@@ -2,7 +2,7 @@
 
 use crate::puzzle::{By, Puzzle, TurnFinished};
 use bevy::prelude::*;
-use cube::{Cube, Rot, Turn, Vec3i, method};
+use cube::{Cube, Rot, Turn, Vec3i, method, move_count};
 
 /// Turns that belong together, with an explanation if there is one.
 #[derive(Clone, Debug, Default)]
@@ -89,20 +89,13 @@ impl Playback {
     }
 
     pub fn turns_total(&self) -> usize {
-        self.all_turns().filter(|t| !t.is_whole_cube()).count()
+        move_count(self.all_turns())
     }
 
     pub fn turns_done(&self) -> usize {
-        let before: usize = self.groups[..self.group.min(self.groups.len())]
-            .iter()
-            .flat_map(|g| &g.turns)
-            .filter(|t| !t.is_whole_cube())
-            .count();
-        let here = self
-            .groups
-            .get(self.group)
-            .map_or(0, |g| g.turns[..self.turn].iter().filter(|t| !t.is_whole_cube()).count());
-        before + here
+        let before = self.groups.iter().take(self.group).flat_map(|g| &g.turns);
+        let here = self.groups.get(self.group).into_iter().flat_map(|g| &g.turns[..self.turn]);
+        move_count(before.chain(here))
     }
 
     fn all_turns(&self) -> impl Iterator<Item = &Turn> {
@@ -176,6 +169,22 @@ pub fn play(mut playback: ResMut<Playback>, mut puzzle: ResMut<Puzzle>) {
 mod tests {
     use super::*;
     use cube::parse_sequence;
+
+    #[test]
+    fn demo_moves_follow_the_same_metric_in_both_directions() {
+        let mut playback = Playback::default();
+        let mut puzzle = Puzzle::default();
+        playback.load_turns(parse_sequence("R2 x M' Fw y2").unwrap(), false);
+        assert_eq!(playback.turns_total(), 3);
+        for n in [1, 1, 2, 3, 3] {
+            playback.step_forward(&mut puzzle);
+            assert_eq!(playback.turns_done(), n);
+        }
+        for n in [3, 2, 1, 1, 0] {
+            playback.step_back(&mut puzzle);
+            assert_eq!(playback.turns_done(), n);
+        }
+    }
 
     #[test]
     fn stepping_forward_and_back_crosses_groups() {

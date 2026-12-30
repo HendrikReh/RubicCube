@@ -17,7 +17,7 @@ fn random_turns(rng: &mut fastrand::Rng, n: usize) -> Vec<Turn> {
     (0..n)
         .map(|_| {
             let quarters = [-1, 1, 2][rng.usize(0..3)];
-            Turn::new(axes[rng.usize(0..3)], rng.u8(1..8), quarters)
+            Turn::new(axes[rng.usize(0..3)], Layers::ALL[rng.usize(..6)], quarters).unwrap()
         })
         .collect()
 }
@@ -90,7 +90,7 @@ fn inverse_undoes_and_rotated_renames() {
 
         // Picking the cube up and doing the renamed turns is the same thing.
         let by = random_turns(&mut rng, 1)[0];
-        let by = Turn::new(by.axis, Turn::ALL_LAYERS, by.quarters).rotation();
+        let by = by.rotation();
         let renamed: Vec<Turn> = turns.iter().map(|t| t.rotated(&by)).collect();
         let mut picked_up = Cube::solved().reoriented(&by);
         picked_up.apply_all(&renamed);

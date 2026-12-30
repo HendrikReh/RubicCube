@@ -141,7 +141,7 @@ impl Solver {
         let mut views = Vec::with_capacity(6);
         let mut by = Rot::IDENTITY;
         for _ in 0..3 {
-            let position = CubieCube::from_cube(&cube.conjugated(&by));
+            let position = CubieCube::from_normalized(&cube.conjugated(&by));
             views.push((position, by, false));
             views.push((position.inverse(), by, true));
             by = step.after(&by);

@@ -4,9 +4,9 @@
 //! step has a reason, names the piece it is about and uses one of a handful of
 //! sequences worth remembering. The cube is held with yellow on top throughout.
 
-use crate::geometry::{Axis, Face, Face::*, Rot, Vec3i, cell_of};
+use crate::geometry::{Axis, Face, Face::*, Rot, Vec3i, known_cell as cell_of};
 use crate::spatial::{Cube, Cubie};
-use crate::turn::{Turn, parse_sequence};
+use crate::turn::{Layers, Turn, parse_sequence};
 
 const WHITE: Face = U;
 const YELLOW: Face = D;
@@ -161,12 +161,12 @@ fn turn_to_yellow_up(cube: &Cube) -> Option<Turn> {
     }
     let ways = [(Axis::Z, 2), (Axis::X, 1), (Axis::X, -1), (Axis::Z, 1), (Axis::Z, -1)];
     ways.into_iter()
-        .map(|(axis, quarters)| Turn::new(axis, Turn::ALL_LAYERS, quarters))
+        .filter_map(|(axis, quarters)| Turn::new(axis, Layers::All, quarters))
         .find(|turn| turn.rotation().apply_face(yellow) == U)
 }
 
 fn is_done(cube: &Cube, stage: Stage) -> bool {
-    let up = |colors: &[Face]| cube.piece(colors).direction_of(YELLOW) == U;
+    let up = |colors: &[Face]| cube.known_piece(colors).direction_of(YELLOW) == U;
     match stage {
         Stage::WhiteCross => SIDES.iter().all(|&s| is_home(cube, &[WHITE, s])),
         Stage::WhiteCorners => PAIRS.iter().all(|&[a, b]| is_home(cube, &[WHITE, a, b])),
@@ -180,26 +180,24 @@ fn is_done(cube: &Cube, stage: Stage) -> bool {
 
 /// Every side of the piece matches the centre next to it.
 fn is_home(cube: &Cube, colors: &[Face]) -> bool {
-    let piece = cube.piece(colors);
+    let piece = cube.known_piece(colors);
     colors.iter().all(|&c| piece.direction_of(c) == cube.center_direction(c))
 }
 
 /// The piece is in its slot, though perhaps twisted.
 fn is_placed(cube: &Cube, colors: &[Face]) -> bool {
     let slot: Vec<Face> = colors.iter().map(|&c| cube.center_direction(c)).collect();
-    cube.piece(colors).position() == cell_of(&slot)
+    cube.known_piece(colors).position() == cell_of(&slot)
 }
 
 /// The top layer turned clockwise by `quarters`, if that is a turn at all.
 fn top(quarters: i8) -> Option<Turn> {
-    let turn = Turn::face(U, quarters);
-    (turn.quarters != 0).then_some(turn)
+    Turn::face(U, quarters)
 }
 
 /// The whole cube turned the way `top` turns the top layer.
 fn whole(quarters: i8) -> Option<Turn> {
-    let turn = Turn::new(Axis::Y, Turn::ALL_LAYERS, -quarters);
-    (turn.quarters != 0).then_some(turn)
+    Turn::new(Axis::Y, Layers::All, -quarters)
 }
 
 /// How often to turn clockwise (seen from the top) for `done` to hold,
@@ -277,7 +275,7 @@ impl Planner {
 
     /// Collect the white edges around the yellow centre, then drop them down.
     fn white_cross(&mut self) {
-        let raised = |cube: &Cube, side| cube.piece(&[WHITE, side]).direction_of(WHITE) == U;
+        let raised = |cube: &Cube, side| cube.known_piece(&[WHITE, side]).direction_of(WHITE) == U;
         let waiting = SIDES
             .into_iter()
             .find(|&s| !raised(&self.cube, s) && !is_home(&self.cube, &[WHITE, s]));
@@ -289,7 +287,7 @@ impl Planner {
             .into_iter()
             .filter(|&s| raised(&self.cube, s))
             .map(|s| {
-                let from = self.cube.piece(&[WHITE, s]).direction_of(s);
+                let from = self.cube.known_piece(&[WHITE, s]).direction_of(s);
                 let to = self.cube.center_direction(s);
                 let quarters = quarters_until(|r| r.apply_face(from) == to);
                 (s, quarters.expect("both are side faces"))
@@ -311,12 +309,12 @@ impl Planner {
                  {color} centre. Then turn that side twice to drop it into the white cross."
             )
         };
-        let turns = [whole(turn_cube), top(to_centre), Some(Turn::face(F, 2))];
+        let turns = [whole(turn_cube), top(to_centre), Turn::face(F, 2)];
         self.push(Stage::WhiteCross, text, &[&[WHITE, side]], turns.into_iter().flatten());
     }
 
     fn raise_white_edge(&mut self) {
-        let edges = SIDES.map(|s| *self.cube.piece(&[WHITE, s]));
+        let edges = SIDES.map(|s| *self.cube.known_piece(&[WHITE, s]));
         let centres = SIDES.map(|s| self.cube.center_direction(s));
         let settled = |edges: &[Cubie; 4]| -> [bool; 4] {
             std::array::from_fn(|i| match edges[i].direction_of(WHITE) {
@@ -346,7 +344,7 @@ impl Planner {
             let rotation = Rot::quarter_turns(Axis::Y, -quarters);
             path.iter()
                 .map(|t| t.rotated(&rotation))
-                .filter(|t| t.axis != Axis::Y && t.layers == 0b001)
+                .filter(|t| t.axis() != Axis::Y && t.layers() == Layers::Negative)
                 .count()
         };
         let turn_cube = [0, 1, -1, 2].into_iter().min_by_key(|&q| hidden(q)).unwrap_or(0);
@@ -375,11 +373,12 @@ impl Planner {
 
         let on_top = unsolved
             .clone()
-            .filter(|&[a, b]| self.cube.piece(&[WHITE, a, b]).position()[1] == 1)
+            .filter(|&[a, b]| self.cube.known_piece(&[WHITE, a, b]).position()[1] == 1)
             .map(|pair| {
                 let turn_cube = self.slot_to_front_right(&pair);
                 let turned = Rot::quarter_turns(Axis::Y, -turn_cube);
-                let position = turned.apply(self.cube.piece(&[WHITE, pair[0], pair[1]]).position());
+                let position =
+                    turned.apply(self.cube.known_piece(&[WHITE, pair[0], pair[1]]).position());
                 let turn_top = quarters_until(|r| r.apply(position) == FRONT_RIGHT_TOP)
                     .expect("top corners go around the vertical axis");
                 (pair, turn_cube, turn_top)
@@ -430,7 +429,7 @@ impl Planner {
             .min_by_key(|pair| self.slot_to_front_right(pair).abs())
             .expect("the stage is not done");
         let turn_cube = self.slot_to_front_right(&pair);
-        let slot = self.cube.cubie_at({
+        let slot = self.cube.at({
             let [a, b] = pair.map(|c| self.cube.center_direction(c));
             cell_of(&[D, a, b])
         });
@@ -441,7 +440,7 @@ impl Planner {
         );
         let turns = whole(turn_cube).into_iter().chain(sequence(CORNER_TRIGGER));
         self.push(stage, text, &[], turns);
-        self.steps.last_mut().expect("just pushed").focus = vec![stuck.home];
+        self.steps.last_mut().expect("just pushed").focus = vec![stuck.home()];
     }
 
     // --- 3. Middle layer -----------------------------------------------------
@@ -450,9 +449,9 @@ impl Planner {
         let stage = Stage::MiddleEdges;
         let on_top = PAIRS
             .into_iter()
-            .filter(|pair| self.cube.piece(pair).position()[1] == 1)
+            .filter(|pair| self.cube.known_piece(pair).position()[1] == 1)
             .map(|pair| {
-                let edge = self.cube.piece(&pair);
+                let edge = self.cube.known_piece(&pair);
                 let [side, above] =
                     if edge.direction_of(pair[0]) == U { [pair[1], pair[0]] } else { pair };
                 let centre = self.cube.center_direction(side);
@@ -501,7 +500,7 @@ impl Planner {
         let turn_cube = self.slot_to_front_right(&pair);
         let stuck = {
             let slot = pair.map(|c| self.cube.center_direction(c));
-            self.cube.cubie_at(cell_of(&slot)).home
+            self.cube.at(cell_of(&slot)).home()
         };
         let text = "Every edge on top has yellow on it, so one is stuck in the middle layer. \
                     The same sequence kicks it out to the top.";
@@ -518,7 +517,7 @@ impl Planner {
         let focus: Vec<&[Face]> = edges.iter().map(|e| e.as_slice()).collect();
         let up: Vec<Face> = SIDES
             .into_iter()
-            .map(|s| (s, self.cube.piece(&[YELLOW, s])))
+            .map(|s| (s, self.cube.known_piece(&[YELLOW, s])))
             .filter(|(_, edge)| edge.direction_of(YELLOW) == U)
             .map(|(s, edge)| edge.direction_of(s))
             .collect();
@@ -561,7 +560,7 @@ impl Planner {
             SIDES
                 .into_iter()
                 .filter(|&s| {
-                    let edge = self.cube.piece(&[YELLOW, s]).direction_of(s);
+                    let edge = self.cube.known_piece(&[YELLOW, s]).direction_of(s);
                     rotation.apply_face(edge) == self.cube.center_direction(s)
                 })
                 .map(|s| self.cube.center_direction(s))
@@ -619,7 +618,7 @@ impl Planner {
                         will be.";
             return self.push(stage, text, &focus, sequence(CYCLE_CORNERS));
         };
-        let position = self.cube.piece(placed).position();
+        let position = self.cube.known_piece(placed).position();
         let turn_cube = quarters_until(|r| r.apply(position) == FRONT_RIGHT_TOP).expect("on top");
         let name = piece_name(placed);
         if let Some(turn) = whole(turn_cube) {
@@ -656,9 +655,9 @@ impl Planner {
         let next = PAIRS
             .into_iter()
             .map(|[a, b]| [YELLOW, a, b])
-            .filter(|c| self.cube.piece(c).direction_of(YELLOW) != U)
+            .filter(|c| self.cube.known_piece(c).direction_of(YELLOW) != U)
             .map(|c| {
-                let position = self.cube.piece(&c).position();
+                let position = self.cube.known_piece(&c).position();
                 // After an odd number of rounds the corner is at the bottom,
                 // below the place it is being twisted in.
                 let turn_top = quarters_until(|r| r.apply(position) == FRONT_RIGHT_TOP);
@@ -668,7 +667,7 @@ impl Planner {
 
         let Some((colors, turn_top)) = next else {
             let turn = quarters_until(|r| {
-                let front = self.cube.piece(&[YELLOW, F]).direction_of(F);
+                let front = self.cube.known_piece(&[YELLOW, F]).direction_of(F);
                 r.apply_face(front) == self.cube.center_direction(F)
             });
             let text = "All corners show yellow on top. Turn the top until everything lines up.";
@@ -686,7 +685,8 @@ impl Planner {
         let twist = sequence(TWIST_CORNER);
         let mut trial = self.cube.clone();
         let mut turns = Vec::new();
-        while trial.piece(&colors).direction_of(YELLOW) != U && turns.len() < 6 * twist.len() {
+        while trial.known_piece(&colors).direction_of(YELLOW) != U && turns.len() < 6 * twist.len()
+        {
             trial.apply_all(&twist);
             turns.extend(&twist);
         }
@@ -710,12 +710,12 @@ fn search_edges(
         return goal(edges);
     }
     for face in [F, R, U, D, L, B] {
-        let layer = Turn::face(face, 1);
+        let layer = Turn::face(face, 1).expect("quarter turn");
         if path.last().is_some_and(|last| last.same_layers(layer)) {
             continue;
         }
         for quarters in [1, -1, 2] {
-            let turn = Turn::face(face, quarters);
+            let turn = Turn::face(face, quarters).expect("nonzero face turn");
             let mut next = *edges;
             next.iter_mut().for_each(|edge| edge.apply(turn));
             if next == *edges {

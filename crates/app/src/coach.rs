@@ -126,11 +126,15 @@ impl Coach {
     /// Where to look from: the side on which the turns of this step happen.
     pub fn side(&self) -> Vec2 {
         let turns = |layers| {
-            let on_side = |t: &&Turn| t.axis == Axis::X && t.layers == layers;
+            let on_side = |t: &&Turn| t.axis() == Axis::X && t.layers() == layers;
             self.turns.iter().filter(on_side).count()
         };
         let guided = matches!(self.mode, Some(Mode::Solve { .. } | Mode::Hint));
-        if guided && turns(0b001) > turns(0b100) { View::LEFT } else { View::RIGHT }
+        if guided && turns(cube::Layers::Negative) > turns(cube::Layers::Positive) {
+            View::LEFT
+        } else {
+            View::RIGHT
+        }
     }
 
     fn load(&mut self, puzzle: &mut Puzzle, text: String, focus: Vec<Vec3i>, turns: Vec<Turn>) {
@@ -178,7 +182,7 @@ impl Coach {
                 Verdict::Progress
             }
             // A half turn can be made one quarter at a time, either way round.
-            Some(left) if expected.quarters == 2 => {
+            Some(left) if expected.quarters() == 2 => {
                 self.partial = Some(left);
                 Verdict::Progress
             }
@@ -447,7 +451,14 @@ mod tests {
         let mut rng = fastrand::Rng::with_seed(9);
         for _ in 0..100 {
             let turns: Vec<Turn> = (0..30)
-                .map(|_| Turn::new(Axis::ALL[rng.usize(0..3)], [1, 4][rng.usize(0..2)], 1))
+                .map(|_| {
+                    Turn::new(
+                        Axis::ALL[rng.usize(0..3)],
+                        [cube::Layers::Negative, cube::Layers::Positive][rng.usize(0..2)],
+                        1,
+                    )
+                    .unwrap()
+                })
                 .collect();
             let mut cube = Cube::from_sequence(&turns);
             for step in guided_plan(&cube) {

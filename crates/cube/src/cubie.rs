@@ -1,6 +1,6 @@
 //! The compact permutation/orientation form used by the solver.
 
-use crate::geometry::{Face, Face::*, cell_of};
+use crate::geometry::{Face, Face::*, known_cell as cell_of};
 use crate::spatial::Cube;
 use crate::turn::Turn;
 use std::sync::LazyLock;
@@ -25,13 +25,46 @@ const EDGES: [[Face; 2]; 12] = [
     [B, R],
 ];
 
+/// Why raw compact coordinates do not describe a reachable cube.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InvalidState {
+    Corners,
+    Edges,
+    Twist,
+    Flip,
+    Parity,
+}
+impl std::fmt::Display for InvalidState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Corners => "invalid corner permutation",
+            Self::Edges => "invalid edge permutation",
+            Self::Twist => "invalid corner twists",
+            Self::Flip => "invalid edge flips",
+            Self::Parity => "edge and corner permutation parity differ",
+        })
+    }
+}
+impl std::error::Error for InvalidState {}
+
+fn permutation<const N: usize>(values: &[u8; N]) -> bool {
+    let mut seen = [false; N];
+    for &v in values {
+        let Some(slot) = seen.get_mut(v as usize) else { return false };
+        if std::mem::replace(slot, true) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Which piece sits in each slot, and how it is twisted there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CubieCube {
-    pub corner_perm: [u8; 8],
-    pub corner_twist: [u8; 8],
-    pub edge_perm: [u8; 12],
-    pub edge_flip: [u8; 12],
+    pub(crate) corner_perm: [u8; 8],
+    pub(crate) corner_twist: [u8; 8],
+    pub(crate) edge_perm: [u8; 12],
+    pub(crate) edge_flip: [u8; 12],
 }
 
 /// The 18 face turns, indexed `face * 3 + (clockwise quarters - 1)`.
@@ -40,7 +73,7 @@ pub(crate) static FACE_TURNS: LazyLock<[CubieCube; 18]> = LazyLock::new(|| {
 });
 
 pub(crate) fn turn_of(index: usize) -> Turn {
-    Turn::face(Face::ALL[index / 3], (index % 3) as i8 + 1)
+    Turn::face(Face::ALL[index / 3], (index % 3) as i8 + 1).expect("one to three quarter turns")
 }
 
 impl CubieCube {
@@ -51,11 +84,55 @@ impl CubieCube {
         edge_flip: [0; 12],
     };
 
-    /// Reads a cube whose centres are at home; see [`Cube::normalized`].
-    pub fn from_cube(cube: &Cube) -> CubieCube {
+    /// Construct a fixed-centre state in URFDLB slot order.
+    /// See the cube model guide for slot names and orientation conventions.
+    pub fn try_from_parts(
+        corner_perm: [u8; 8],
+        corner_twist: [u8; 8],
+        edge_perm: [u8; 12],
+        edge_flip: [u8; 12],
+    ) -> Result<Self, InvalidState> {
+        if !permutation(&corner_perm) {
+            return Err(InvalidState::Corners);
+        }
+        if !permutation(&edge_perm) {
+            return Err(InvalidState::Edges);
+        }
+        if corner_twist.iter().any(|&n| n > 2) || !corner_twist.iter().sum::<u8>().is_multiple_of(3)
+        {
+            return Err(InvalidState::Twist);
+        }
+        if edge_flip.iter().any(|&n| n > 1) || !edge_flip.iter().sum::<u8>().is_multiple_of(2) {
+            return Err(InvalidState::Flip);
+        }
+        if is_odd(&corner_perm) != is_odd(&edge_perm) {
+            return Err(InvalidState::Parity);
+        }
+        Ok(Self { corner_perm, corner_twist, edge_perm, edge_flip })
+    }
+
+    pub fn corner_perm(&self) -> &[u8; 8] {
+        &self.corner_perm
+    }
+    pub fn corner_twist(&self) -> &[u8; 8] {
+        &self.corner_twist
+    }
+    pub fn edge_perm(&self) -> &[u8; 12] {
+        &self.edge_perm
+    }
+    pub fn edge_flip(&self) -> &[u8; 12] {
+        &self.edge_flip
+    }
+
+    /// Read a position in the frame defined by the six centre colours.
+    pub fn from_cube(cube: &Cube) -> Self {
+        Self::from_normalized(&cube.normalized())
+    }
+
+    pub(crate) fn from_normalized(cube: &Cube) -> Self {
         let mut out = CubieCube::SOLVED;
         for (slot, faces) in CORNERS.iter().enumerate() {
-            let cubie = cube.cubie_at(cell_of(faces));
+            let cubie = cube.at(cell_of(faces));
             let colors = faces.map(|f| cubie.color_towards(f));
             let twist = colors
                 .iter()
@@ -67,7 +144,7 @@ impl CubieCube {
             out.corner_twist[slot] = twist as u8;
         }
         for (slot, faces) in EDGES.iter().enumerate() {
-            let cubie = cube.cubie_at(cell_of(faces));
+            let cubie = cube.at(cell_of(faces));
             let [a, b] = faces.map(|f| cubie.color_towards(f));
             let find = |colors| EDGES.iter().position(|e| *e == colors);
             let (piece, flip) = match find([a, b]) {

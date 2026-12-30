@@ -4,7 +4,14 @@ use std::cell::RefCell;
 
 fn random_cube(rng: &mut fastrand::Rng) -> Cube {
     let turns: Vec<Turn> = (0..40)
-        .map(|_| Turn::new(Axis::ALL[rng.usize(0..3)], rng.u8(1..8), [-1, 1, 2][rng.usize(0..3)]))
+        .map(|_| {
+            Turn::new(
+                Axis::ALL[rng.usize(0..3)],
+                Layers::ALL[rng.usize(..6)],
+                [-1, 1, 2][rng.usize(0..3)],
+            )
+            .unwrap()
+        })
         .collect();
     Cube::from_sequence(&turns)
 }
@@ -29,7 +36,7 @@ fn plan_solves_every_cube_stage_by_stage() {
             // Rotations of the whole cube come first, so the app can do them.
             let rotations = step.turns.iter().take_while(|t| t.is_whole_cube()).count();
             assert!(step.turns[rotations..].iter().all(|t| !t.is_whole_cube()));
-            length += step.turns.len() - rotations;
+            length += move_count(&step.turns);
             c.apply_all(&step.turns);
         }
         assert!(c.is_solved());
@@ -70,8 +77,11 @@ fn the_last_stage_can_be_picked_up_halfway() {
         let mut since_round = 0;
         for turn in turns {
             c.apply(turn);
-            since_round =
-                if turn.axis == Axis::Y && turn.layers == 0b100 { 0 } else { since_round + 1 };
+            since_round = if turn.axis() == Axis::Y && turn.layers() == Layers::Positive {
+                0
+            } else {
+                since_round + 1
+            };
             if since_round % 4 != 0 || c.is_solved() {
                 continue;
             }
@@ -79,7 +89,7 @@ fn the_last_stage_can_be_picked_up_halfway() {
             // first is fine. Nothing before that may come up.
             assert!(method::current_stage(&c) >= Some(Stage::YellowEdges));
             // Also when it is picked up from another side in between.
-            let turned = Turn::new(Axis::Y, Turn::ALL_LAYERS, round % 4).rotation();
+            let turned = Rot::quarter_turns(Axis::Y, round % 4);
             let mut rest = c.reoriented(&turned);
             for step in method::plan(&rest) {
                 assert!(step.stage >= Stage::YellowEdges, "{}", step.text);

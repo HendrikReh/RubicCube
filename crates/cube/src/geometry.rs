@@ -47,9 +47,9 @@ impl Face {
         }
     }
 
-    /// The face a unit axis vector points at. Panics on anything else.
-    pub fn from_normal(n: Vec3i) -> Face {
-        *Face::ALL.iter().find(|f| f.normal() == n).expect("normal must be a unit axis vector")
+    /// The face a unit axis vector points at.
+    pub fn from_normal(n: Vec3i) -> Option<Face> {
+        Face::ALL.into_iter().find(|f| f.normal() == n)
     }
 
     pub const fn axis(self) -> Axis {
@@ -93,16 +93,62 @@ impl Face {
 }
 
 /// The cell touched by all the given faces, for example `[U, R]` for an edge.
-pub fn cell_of(faces: &[Face]) -> Vec3i {
-    std::array::from_fn(|k| faces.iter().map(|f| f.normal()[k]).sum())
+pub fn cell_of(faces: &[Face]) -> Option<Vec3i> {
+    if !(1..=3).contains(&faces.len()) {
+        return None;
+    }
+    let mut cell = [0; 3];
+    for face in faces {
+        let c = &mut cell[face.axis().index()];
+        if *c != 0 {
+            return None;
+        }
+        *c = face.sign();
+    }
+    Some(cell)
 }
+
+pub(crate) fn known_cell(faces: &[Face]) -> Vec3i {
+    cell_of(faces).expect("one face per axis for a physical piece")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InvalidRotation;
+impl std::fmt::Display for InvalidRotation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("expected a right-handed signed permutation matrix")
+    }
+}
+impl std::error::Error for InvalidRotation {}
 
 /// One of the 24 rotations of the cube, as a row-major integer matrix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Rot(pub [[i8; 3]; 3]);
+pub struct Rot([[i8; 3]; 3]);
+
+impl TryFrom<[Vec3i; 3]> for Rot {
+    type Error = InvalidRotation;
+
+    fn try_from(rows: [Vec3i; 3]) -> Result<Self, Self::Error> {
+        // Unit rows first, so even extreme input cannot overflow the cross product.
+        if rows.iter().any(|&v| Face::from_normal(v).is_none()) {
+            return Err(InvalidRotation);
+        }
+        let [a, b, c] = rows;
+        let cross =
+            [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        if cross != c {
+            return Err(InvalidRotation);
+        }
+        Ok(Self(rows))
+    }
+}
 
 impl Rot {
     pub const IDENTITY: Rot = Rot([[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
+
+    pub fn rows(&self) -> &[Vec3i; 3] {
+        &self.0
+    }
 
     /// Rotation by `quarters` × 90° about +`axis`, following the right-hand rule.
     pub fn quarter_turns(axis: Axis, quarters: i8) -> Rot {
@@ -119,7 +165,7 @@ impl Rot {
         })
     }
 
-    pub fn apply(&self, v: Vec3i) -> Vec3i {
+    pub(crate) fn apply(&self, v: Vec3i) -> Vec3i {
         std::array::from_fn(|r| (0..3).map(|c| self.0[r][c] * v[c]).sum())
     }
 
@@ -135,6 +181,6 @@ impl Rot {
     }
 
     pub fn apply_face(&self, face: Face) -> Face {
-        Face::from_normal(self.apply(face.normal()))
+        Face::from_normal(self.apply(face.normal())).expect("rotations preserve unit normals")
     }
 }

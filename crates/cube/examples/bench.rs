@@ -18,12 +18,12 @@ fn main() {
         let mut turns = 0;
         for c in &cubes {
             let solution = solver.solve(c, limits);
-            turns += solution.turns.len();
+            turns += move_count(&solution.turns);
             times.push(solution.elapsed);
         }
         times.sort();
         println!(
-            "target {target:>2}, limit {millis:>4} ms: {:.2} turns, median {:.1?}, 95% {:.1?}",
+            "target {target:>2}, limit {millis:>4} ms: {:.2} moves, median {:.1?}, 95% {:.1?}",
             turns as f64 / cubes.len() as f64,
             times[times.len() / 2],
             times[times.len() * 95 / 100],
@@ -31,13 +31,10 @@ fn main() {
     }
 
     let started = Instant::now();
-    let total: usize = cubes
-        .iter()
-        .flat_map(method::plan)
-        .map(|step| step.turns.iter().filter(|t| !t.is_whole_cube()).count())
-        .sum();
+    let total: usize =
+        cubes.iter().flat_map(method::plan).map(|step| move_count(&step.turns)).sum();
     println!(
-        "layer by layer: {:.1} turns, {:.2?} per plan",
+        "layer by layer: {:.1} moves, {:.2?} per plan",
         total as f64 / cubes.len() as f64,
         started.elapsed() / cubes.len() as u32,
     );

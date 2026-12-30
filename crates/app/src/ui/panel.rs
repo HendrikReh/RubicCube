@@ -409,7 +409,8 @@ fn draw_pattern(
                 ))
                 .with_children(|face| {
                     for i in 0..9 {
-                        let color = cube.facelet(Face::F, i / 3, i % 3);
+                        let color =
+                            cube.facelet(Face::F, i / 3, i % 3).expect("three-by-three grid");
                         face.spawn((
                             Node { border_radius: BorderRadius::all(px(2)), ..default() },
                             BackgroundColor(theme::sticker(color)),

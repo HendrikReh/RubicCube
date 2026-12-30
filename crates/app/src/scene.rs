@@ -133,7 +133,7 @@ fn setup(
 
     commands.spawn((CubeRoot, Transform::default(), Visibility::default())).with_children(|root| {
         root.spawn((Mesh3d(core), MeshMaterial3d(plastic.clone()), NotShadowReceiver));
-        for (index, cubie) in Cube::solved().cubies.iter().enumerate() {
+        for (index, cubie) in Cube::solved().cubies().iter().enumerate() {
             root.spawn((
                 CubieView(index),
                 Mesh3d(body.clone()),
@@ -144,11 +144,11 @@ fn setup(
             .with_children(|parent| {
                 for color in Face::ALL {
                     let normal_axis = vec3(color.normal());
-                    if normal_axis.dot(vec3(cubie.home)) < 0.5 {
+                    if normal_axis.dot(vec3(cubie.home())) < 0.5 {
                         continue;
                     }
                     parent.spawn((
-                        Tile { home: cubie.home, color },
+                        Tile { home: cubie.home(), color },
                         Mesh3d(tile.clone()),
                         MeshMaterial3d(normal[color.index()].clone()),
                         NotShadowReceiver,
@@ -295,7 +295,7 @@ pub fn vec3(v: Vec3i) -> Vec3 {
 }
 
 fn quat(rot: &Rot) -> Quat {
-    let column = |c: usize| Vec3::from_array(std::array::from_fn(|r| rot.0[r][c] as f32));
+    let column = |c: usize| Vec3::from_array(std::array::from_fn(|r| rot.rows()[r][c] as f32));
     Quat::from_mat3(&Mat3::from_cols(column(0), column(1), column(2)))
 }
 
@@ -327,7 +327,7 @@ fn place_cube(
         return;
     }
     for (CubieView(index), mut transform) in &mut cubies {
-        let cubie = &puzzle.cube.cubies[*index];
+        let cubie = &puzzle.cube.cubies()[*index];
         let position = cubie.position();
         let turning = match puzzle.active() {
             Some(active) if active.contains(position) => active.rotation(),
@@ -335,7 +335,7 @@ fn place_cube(
         };
         let target = Transform {
             translation: turning * vec3(position),
-            rotation: turning * quat(&cubie.rot),
+            rotation: turning * quat(cubie.rotation()),
             ..default()
         };
         // Untouched pieces keep their buffers on the GPU.

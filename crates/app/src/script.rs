@@ -332,7 +332,7 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
         "disobey" => {
             // Another axis than the expected turn, so never a part of it.
             let expected = world.resource::<Coach>().expected().expect("a turn to make");
-            let wrong = if expected.axis == cube::Axis::X { "F" } else { "R" };
+            let wrong = if expected.axis() == cube::Axis::X { "F" } else { "R" };
             let wrong = wrong.parse().expect("a turn");
             world.resource_mut::<Puzzle>().push(wrong, crate::puzzle::By::Player);
         }

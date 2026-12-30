@@ -14,7 +14,7 @@ use bevy::picking::hover::HoverMap;
 use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
 use bevy::window::CursorMoved;
-use cube::{Axis, Turn, Vec3i};
+use cube::{Axis, Rot, Vec3i};
 use std::f32::consts::FRAC_PI_2;
 
 /// How the cube is held in front of the camera.
@@ -340,7 +340,7 @@ pub fn settle(
         0
     };
     if may_rename && quarters != 0 {
-        let by = Turn::new(Axis::Y, Turn::ALL_LAYERS, quarters).rotation();
+        let by = Rot::quarter_turns(Axis::Y, quarters);
         puzzle.rename(&by);
         playback.rename(&by);
         game.rename(&by);

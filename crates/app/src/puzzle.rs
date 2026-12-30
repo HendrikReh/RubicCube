@@ -2,7 +2,7 @@
 //! one in motion.
 
 use bevy::prelude::*;
-use cube::{Axis, Cube, Rot, Turn};
+use cube::{Axis, Cube, Layers, Rot, Turn};
 use std::collections::VecDeque;
 use std::f32::consts::FRAC_PI_2;
 
@@ -44,7 +44,7 @@ enum Motion {
 #[derive(Clone, Copy, Debug)]
 pub struct Active {
     pub axis: Axis,
-    pub layers: u8,
+    pub layers: Layers,
     /// Radians about +axis.
     pub angle: f32,
     motion: Motion,
@@ -53,7 +53,7 @@ pub struct Active {
 
 impl Active {
     pub fn contains(&self, position: [i8; 3]) -> bool {
-        self.layers & (1 << (position[self.axis.index()] + 1)) != 0
+        self.layers.contains(position[self.axis.index()])
     }
 
     pub fn rotation(&self) -> Quat {
@@ -147,6 +147,7 @@ impl Puzzle {
         if !self.is_idle() {
             return false;
         }
+        let Ok(layers) = Layers::try_from(layers) else { return false };
         self.active =
             Some(Active { axis, layers, angle: 0.0, motion: Motion::Held, by: By::Player });
         true
@@ -170,7 +171,6 @@ impl Puzzle {
         let quarters = quarters_for(active.angle, speed);
         let to = quarters as f32 * FRAC_PI_2;
         let turn = Turn::new(active.axis, active.layers, quarters);
-        let turn = (turn.quarters != 0).then_some(turn);
         let distance = (to - active.angle).abs() / FRAC_PI_2;
         active.motion = Motion::Settling {
             from: active.angle,
@@ -205,7 +205,7 @@ pub struct Pace {
 }
 
 fn duration(turn: Turn, by: By, waiting: usize, pace: &Pace) -> f32 {
-    let quarters = turn.quarters.unsigned_abs() as f32;
+    let quarters = turn.quarters().unsigned_abs() as f32;
     // A half turn takes less time than two quarter turns.
     let size = if quarters > 1.0 { 1.5 } else { 1.0 };
     match by {
@@ -236,12 +236,12 @@ pub fn advance(
         if puzzle.active.is_none() {
             let Some((turn, by)) = puzzle.queue.pop_front() else { return };
             puzzle.active = Some(Active {
-                axis: turn.axis,
-                layers: turn.layers,
+                axis: turn.axis(),
+                layers: turn.layers(),
                 angle: 0.0,
                 motion: Motion::Settling {
                     from: 0.0,
-                    to: turn.quarters as f32 * FRAC_PI_2,
+                    to: turn.quarters() as f32 * FRAC_PI_2,
                     time: 0.0,
                     duration: duration(turn, by, puzzle.queue.len(), &pace),
                     turn: Some(turn),
@@ -274,6 +274,16 @@ pub fn advance(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancelled_drags_and_invalid_layers_do_not_create_turns() {
+        let mut puzzle = Puzzle::default();
+        for mask in [0, 5, 8, 255] {
+            assert!(!puzzle.grab(Axis::X, mask));
+        }
+        assert!(puzzle.grab(Axis::Y, 2));
+        assert_eq!(puzzle.release(0.0), None);
+    }
 
     #[test]
     fn letting_go_settles_on_the_nearest_sensible_turn() {

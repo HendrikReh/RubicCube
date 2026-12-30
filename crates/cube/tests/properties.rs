@@ -81,7 +81,7 @@ fn check(turns: &[Turn]) -> Result<(), &'static str> {
         for turn in turns {
             held.apply(turn.rotated(by));
         }
-        if held != spatial.reoriented(by) || CubieCube::from_cube(&held.normalized()) != compact {
+        if held != spatial.reoriented(by) || CubieCube::from_cube(&held) != compact {
             return Err("frame change");
         }
     }
