@@ -75,9 +75,11 @@ schema 2 and how older scores and tutorial progress are imported.
 
 ## Under the hood
 
-- `crates/cube` knows the [cube model and move count](docs/cube-model.md) and nothing about graphics: turns and notation,
-  the two-phase solver after Herbert Kociemba, and the explained layer-by-layer
-  method. `cargo run --release -p cube --example bench` measures the solver.
+- `crates/cube` contains the [cube model and move count](docs/cube-model.md),
+  notation, Herbert Kociemba's two-phase search and a layer-by-layer teacher.
+  Both [solvers](docs/solver.md) work without graphics. Compare their
+  [performance](docs/performance.md) with
+  `cargo run --locked --release -p cube --example bench`.
 - `crates/app` is the Bevy app.
 - `art` has the Blender and sound scripts and what they produce, and the script
   that takes the pictures for the website.

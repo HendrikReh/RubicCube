@@ -31,6 +31,20 @@ let held = Cube::from_sequence(&parse_sequence("M x Rw U2").unwrap());
 assert_eq!(CubieCube::from_cube(&held), CubieCube::from_cube(&held.normalized()));
 ```
 
+The renderer and the search engine read the same legal spatial position.
+Only the compact conversion removes the centre frame.
+
+```mermaid
+flowchart LR
+    Notation -->|Parse| Turn
+    Gesture -->|Valid release| Turn
+    Turn -->|Apply| Cube[Spatial cube]
+    Cube -->|Read piece transforms| Renderer
+    Cube -->|Normalise centres| Compact[Compact coordinates]
+    Parts[Permutation and orientation arrays] -->|Validate| Compact
+    Compact --> Search
+```
+
 ## Compact coordinates
 
 [Compact conversion](../crates/cube/src/cubie.rs) first returns the six centres

@@ -15,6 +15,25 @@ A second check tests the live cube at the end of playback. Finishing the list
 of moves alone cannot earn a score. The [regression cases](../crates/app/src/game/tests/solving.rs)
 cover both methods across a corner, an invalid response and truncated playback.
 
+The app keeps the cancellation token with its task handle. The worker has a
+clone of the token and its own copy of the position. Only a job still held by
+the app can supply a result.
+
+```mermaid
+flowchart TD
+    Request[Copy the current cube] --> Search[Two-phase search]
+    Request --> Lesson[Teaching planner]
+    Search --> Replay[Replay in the input frame]
+    Lesson --> Stages[Check lesson stages and focus]
+    Stages --> Replay
+    Replay -->|Valid and still current| Playback[Load playback]
+    Replay -->|Invalid| Free[Untimed free play]
+    Playback --> Check{Live cube solved?}
+    Check -->|Yes| Score[Check eligibility]
+    Check -->|No| Free
+    Request -->|Stopped or replaced| Cancel[Signal cancellation and drop the job]
+```
+
 ## Requesting a solution
 
 Play and the scripted solve command use target zero and a 100 ms soft budget.
@@ -23,21 +42,25 @@ remains `Shortest`. Run `cargo run --locked --release -p cube --example bench`
 to compare the 100 and 250 ms budgets on the same 200 positions.
 
 Build the search tables once and reuse the solver. Each independent request
-gets a fresh cancellation token. For example, with a `cube::Cube` called
-`position` and a shared `cube::Solver` called `solver`:
+gets a fresh cancellation token. This example uses both methods on the
+same position.
 
 ```rust
-use cube::{Cancellation, Limits, method};
+use cube::{Cancellation, Cube, Limits, SolveError, Solver, method, patterns};
 use std::time::Duration;
 
-let token = Cancellation::default();
-let limits = Limits { target: 0, time: Duration::from_millis(100) };
-let answer = solver.solve(&position, limits, &token)?;
-answer.validate(&position)?;
+fn main() -> Result<(), SolveError> {
+    let solver = Solver::new();
+    let position = Cube::from_sequence(&patterns::PATTERNS[0].turns());
+    let token = Cancellation::default();
+    let limits = Limits { target: 0, time: Duration::from_millis(100) };
+    let answer = solver.solve(&position, limits, &token)?;
+    answer.validate(&position)?;
 
-// A lesson uses its own algorithm and returns explanations and piece focus.
-let steps = method::plan(&position, &Cancellation::default())?;
-method::validate_plan(&position, &steps)?;
+    // A lesson uses its own algorithm and returns explanations and piece focus.
+    let steps = method::plan(&position, &Cancellation::default())?;
+    method::validate_plan(&position, &steps)
+}
 ```
 
 The two-phase search can stop once it reaches the target length. Target zero
