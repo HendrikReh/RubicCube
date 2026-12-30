@@ -49,6 +49,9 @@ impl ChapterId {
     ];
     pub const COUNT: usize = Self::KEYS.len();
 
+    pub fn for_stage(stage: Stage) -> Self {
+        Self((Self::COUNT - Stage::ALL.len() + stage.number() - 1) as u8)
+    }
     pub fn at(index: usize) -> Option<Self> {
         (index < Self::COUNT).then_some(Self(index as u8))
     }
@@ -114,3 +117,6 @@ impl PositionId {
 
 mod attempt;
 pub use attempt::{Attempt, Reason};
+
+mod session;
+pub use session::{Completion, Method, Phase, Rejected, Session};
