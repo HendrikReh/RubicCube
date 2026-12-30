@@ -111,3 +111,6 @@ impl PositionId {
         self.revision.0 = self.revision.0.checked_add(1).expect("revision counter exhausted");
     }
 }
+
+mod attempt;
+pub use attempt::{Attempt, Reason};
