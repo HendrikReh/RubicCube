@@ -197,7 +197,13 @@ impl Jobs {
 
     pub fn cancel(&mut self) {
         self.requests.cancel();
+        #[cfg(feature = "profiling")]
+        let stopped = self.active.as_ref().map(|job| job.stop.signal());
         self.active = None;
+        #[cfg(feature = "profiling")]
+        if let Some(time) = stopped {
+            crate::profile::detached(time);
+        }
     }
 
     fn poll(
@@ -228,6 +234,8 @@ impl Jobs {
 // A task can be running synchronous CPU work when Bevy drops its future.
 // Signal the workers before releasing the task handle.
 struct Job {
+    #[cfg(feature = "profiling")]
+    stop: crate::profile::Stop,
     cancel: Cancellation,
     task: Task<(Request, Result<Found, SolveError>)>,
 }
@@ -245,8 +253,14 @@ fn spawn_job(
     let pool = AsyncComputeTaskPool::get();
     let cancel = Cancellation::default();
     let signal = cancel.clone();
+    #[cfg(feature = "profiling")]
+    let stop = crate::profile::Stop::spawn();
+    #[cfg(feature = "profiling")]
+    let worker = stop.clone();
     let job = async move {
         let result = signal.check().and_then(|()| work(&signal));
+        #[cfg(feature = "profiling")]
+        worker.returned();
         (request, result)
     };
     #[cfg(not(test))]
@@ -254,7 +268,12 @@ fn spawn_job(
     // Headless tests explicitly tick this executor to control when results arrive.
     #[cfg(test)]
     let task = pool.spawn_local(job);
-    Job { cancel, task }
+    Job {
+        #[cfg(feature = "profiling")]
+        stop,
+        cancel,
+        task,
+    }
 }
 
 pub fn warm_up_solver() {

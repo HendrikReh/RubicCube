@@ -8,6 +8,8 @@ mod input;
 pub(crate) use gameplay::lessons;
 mod platform;
 mod playback;
+#[cfg(feature = "profiling")]
+mod profile;
 mod puzzle;
 mod save;
 mod scene;

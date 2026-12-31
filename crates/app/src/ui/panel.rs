@@ -156,6 +156,8 @@ pub fn rebuild(
     if !last.instructions.update(heading, text) && last.page.as_ref() == Some(&page) {
         return;
     }
+    #[cfg(feature = "profiling")]
+    crate::profile::rebuild();
     let (content, mut scroll) = content.into_inner();
     if !last.page.as_ref().is_some_and(|previous| previous.same_location(&page)) {
         scroll.y = 0.0;

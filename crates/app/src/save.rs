@@ -158,6 +158,8 @@ impl Save {
     }
 
     fn flush(&mut self) {
+        #[cfg(feature = "profiling")]
+        let started = std::time::Instant::now();
         let encoded = codec::encode(self);
         let Some(writer) = &mut self.writer else { return };
         self.status = match encoded.and_then(|bytes| writer.commit(bytes)) {
@@ -171,6 +173,8 @@ impl Save {
                 Status::ReadOnly(reason)
             }
         };
+        #[cfg(feature = "profiling")]
+        crate::profile::write(started, self.status == Status::Ready);
     }
 
     /// Only the completion decides which board can receive a score.

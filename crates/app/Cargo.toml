@@ -4,11 +4,13 @@ name = "rubiccube"
 description = "A 3D Rubik's Cube for Apple silicon Macs, to play with, race against and learn on."
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.97.1" # Locked Bevy and WESL minimum.
 license-file.workspace = true
 repository.workspace = true
 
 [features]
+# Bounded telemetry for the disposable scripted Mac measurements.
+profiling = ["script"]
 # Lets a script press buttons and take screenshots; see src/script.rs.
 script = ["dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 

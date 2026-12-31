@@ -124,6 +124,8 @@ impl Plugin for ScriptPlugin {
                 1.0 / 30.0,
             )));
         }
+        #[cfg(feature = "profiling")]
+        crate::profile::install(app);
         let text = std::fs::read_to_string(&path).expect("script can be read");
         let commands = text
             .lines()
@@ -148,6 +150,8 @@ struct Script {
     asleep: bool,
     /// Since the last `log`.
     frames: Vec<f32>,
+    #[cfg(feature = "profiling")]
+    dropped: u64,
     /// Where pictures go while filming, and how many there are.
     film: Option<(PathBuf, usize)>,
 }
@@ -180,6 +184,13 @@ fn run(world: &mut World) {
 }
 
 fn step(world: &mut World, script: &mut Script, dt: f32) {
+    #[cfg(feature = "profiling")]
+    if script.frames.len() == crate::profile::MAX_FRAMES {
+        script.dropped += 1;
+    } else {
+        script.frames.push(dt * 1000.0);
+    }
+    #[cfg(not(feature = "profiling"))]
     script.frames.push(dt * 1000.0);
     if let Some((folder, count)) = &mut script.film {
         *count += 1;
@@ -303,7 +314,17 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
             script.film = None;
             world.insert_resource(TimeUpdateStrategy::Automatic);
         }
+        #[cfg(feature = "profiling")]
+        "profile-search" => {
+            world.write_message(crate::actions::Action::Solve(crate::game::Method::Shortest));
+        }
+        #[cfg(feature = "profiling")]
+        "profile-stop" => {
+            world.write_message(crate::actions::Action::Stop);
+        }
         "log" => {
+            #[cfg(feature = "profiling")]
+            crate::profile::report(&script.frames, std::mem::take(&mut script.dropped));
             let mut frames = std::mem::take(&mut script.frames);
             frames.sort_by(f32::total_cmp);
             let at = |part: f32| frames[((frames.len() - 1) as f32 * part) as usize];
