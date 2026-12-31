@@ -1,43 +1,68 @@
-RubicCube Noncommercial License 1.0
+RubicCube Noncommercial License 1.1
 
 Copyright © 2026 Hendrik Reh
 
 Scope
 
-This license covers the original RubicCube software,
-documentation and artwork distributed with these terms.
-Each copyright holder grants permission only for material they have the
-right to license. Third-party material and separately licensed files retain
-their own terms. This license does not revoke permissions previously granted
-under another license.
+This license covers the original RubicCube software, documentation and
+artwork in this repository and in the apps built from it (the "Software").
+The artwork includes the 3D models, textures, icon, sounds, pictures and
+film. Each copyright holder grants the permissions below for the portions
+of the Software they have the right to license.
+Third-party materials and separately licensed files are governed by their
+own terms. This includes the libraries that the app is built with. See
+THIRD_PARTY_NOTICES.txt.
+This license does not revoke permissions previously granted under other
+terms.
 
-These terms do not cover the Rubik's Cube name and trademarks, which
-belong to their owner.
+This license claims no rights in the cube itself, its notation and patterns
+or the methods for solving it. It does not cover the Rubik's Cube name and
+trademarks, which belong to their owner.
 
-Permission
+Noncommercial permission
 
-Subject to these terms, you may use, copy, modify and distribute the
-covered material, in source or compiled form, for noncommercial purposes
-only. When distributing original or modified copies, include this license,
-retain copyright and license notices and pass on the covered material
-under these terms. Identify any changes you make.
+Subject to these terms, you may use, copy, modify, and distribute the
+Software, in source or compiled form, for noncommercial purposes. This
+includes personal practice and study, solving your own cubes with it, and
+unpaid instruction offered free of charge.
+When distributing original or modified copies, include this license,
+retain copyright and license notices, identify any changes you make, and
+pass on the covered Software under these terms.
 
-Commercial use
+Commercial use and paid instruction
 
-You may not use, copy, modify or distribute the covered material for
-commercial advantage or financial compensation. This includes selling
-copies, charging for access, using the material in business operations
-or incorporating it into a paid product or service. Giving away the
-software as part of a paid offering does not make that use noncommercial.
+You may not use, copy, modify, or distribute the Software for commercial
+purposes, including selling copies, charging for access, bundling it with
+a product that is sold, or using it to provide a paid service.
+
+You may not use the Software to generate, select, analyze, edit or verify
+material intended for sale, paid licensing or paid access. This includes
+solving guides, lessons, collections of positions or scrambles, diagrams,
+exercises, handouts, pictures, films and recordings. This applies even when
+someone else sells the material, you receive no payment, or you rework
+the results in another tool.
+
+You may not use the Software to prepare, conduct or record paid courses,
+lectures, lessons, workshops, coaching or training sessions. This applies
+to live and recorded instruction, for individuals and groups.
+Instruction is paid if participants are charged for it or an instructor
+or provider receives compensation for it from another party. This includes
+payment through tuition, subscriptions, or membership fees. The restriction
+applies to individuals, clubs, nonprofits, and educational institutions,
+even when the Software itself is free or is used only during preparation.
+
+These conditions govern use of the Software. They do not transfer rights
+in your cubes, solves, times, data or independently created material to
+the authors.
 
 Other rights
 
-The copyright holders reserve all rights they have not expressly granted.
+Copyright holders reserve all rights they have not expressly granted.
 Nothing in this license limits rights you have under applicable law
 independently of this license.
 
 Warranty and liability
 
 To the extent permitted by applicable law, the copyright holders provide
-the covered material as is, without warranties of any kind, and accept no
-liability for damages arising from its use or distribution.
+the Software as is, without warranties of any kind, and accept no liability
+for damages arising from its use or distribution.

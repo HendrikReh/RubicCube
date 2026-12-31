@@ -9,8 +9,11 @@ fn main() {
     let lock = root.join("Cargo.lock");
     // Commits show up in the log; the sources decide whether there are changes
     // that are not in a commit.
-    let git_log = root.join(".git/logs/HEAD");
-    for path in [&manifest, &lock, &git_log, Path::new("."), &root.join("crates/cube")] {
+    // In a linked worktree the log is not in ".git".
+    let git_log = output("git", &["rev-parse", "--git-path", "logs/HEAD"]).unwrap_or_default();
+    // The app and every crate of ours in it.
+    let sources = [".", "../acquisition", "../cube", "../gameplay"];
+    for path in [&manifest, &lock, Path::new(&git_log)].into_iter().chain(sources.map(Path::new)) {
         if path.exists() {
             println!("cargo::rerun-if-changed={}", path.display());
         }
@@ -30,21 +33,10 @@ fn main() {
 
     // Empty when built from a copy without its history.
     let commit = output("git", &["rev-parse", "--short", "HEAD"]).unwrap_or_default();
-    let changed = output(
-        "git",
-        // Without a lock, so as not to get in the way of a commit.
-        &[
-            "--no-optional-locks",
-            "status",
-            "--porcelain",
-            "--",
-            ".",
-            "../cube",
-            "../../Cargo.toml",
-            "../../Cargo.lock",
-        ],
-    )
-    .is_some_and(|files| !files.is_empty());
+    // Without a lock, so as not to get in the way of a commit.
+    let status = ["--no-optional-locks", "status", "--porcelain", "--"];
+    let files = [&status[..], &sources, &["../../Cargo.toml", "../../Cargo.lock"]].concat();
+    let changed = output("git", &files).is_some_and(|files| !files.is_empty());
     let build = if changed { format!("{commit} with changes") } else { commit };
     println!("cargo::rustc-env=BUILD={build}");
 }

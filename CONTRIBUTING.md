@@ -46,7 +46,7 @@ An audit updates the RustSec database over the network. With a recent copy,
 `cargo audit --no-fetch` works offline. See [coverage](docs/testing.md#line-coverage)
 for LLVM setup. Run [benchmarks](docs/performance.md) on the quiet local Mac,
 away from builds and instrumentation. Bundling replaces `dist/RubicCube.app`
-and signs it for local use.
+and signs it for local use. [Releases](docs/release.md) describes the signed app.
 
 ## Pull requests
 

@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "acquisition"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "cube",
 ]
@@ -2238,7 +2238,7 @@ dependencies = [
 
 [[package]]
 name = "cube"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "fastrand",
 ]
@@ -2628,7 +2628,7 @@ dependencies = [
 
 [[package]]
 name = "gameplay"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "acquisition",
  "cube",
@@ -4385,7 +4385,7 @@ dependencies = [
 
 [[package]]
 name = "rubiccube"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "acquisition",
  "bevy",

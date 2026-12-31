@@ -1,0 +1,40 @@
+# A few guided turns in My Cube, each one shown, done and followed by the next.
+wait 2
+key Cmd-5
+wait 0.8
+press "Enter a cube"
+wait 0.8
+press "I know the scramble"
+write R U2 F' L D B2 U' R2 F
+key Enter
+wait 0.8
+press "Yes, they match"
+~
+until idle 10
+wait 0.8
+key Space
+until idle 10
+wait 1
+film film-my-cube 30
+wait 1.4
+key Space
+until idle 10
+wait 1.5
+key Space
+until idle 10
+wait 1.5
+key Space
+until idle 10
+wait 1.5
+key Space
+until idle 10
+wait 1.5
+key Space
+until idle 10
+wait 1.5
+key Space
+until idle 10
+wait 1.5
+cut
+wait 0.5
+quit

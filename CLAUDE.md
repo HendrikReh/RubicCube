@@ -64,6 +64,8 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 cargo run                       # the app, quick to build
 cargo test --workspace          # rules, solver, teaching method, app logic
 scripts/bundle.sh               # dist/RubicCube.app, optimised
+scripts/release.py --local      # rehearse the release ZIP; see docs/release.md
+python3 scripts/notices.py write    # after a new or updated library
 cargo run --release -p cube --example bench     # solver speed
 
 # Meshes, reflections and icon; sounds. The results are checked in.
@@ -77,10 +79,11 @@ art/build_screenshots.sh
 
 To check the app itself, drive it from a text file. It clicks, drags, types and
 takes screenshots; the commands are listed at the top of
-`crates/app/src/script.rs`. The window goes to a corner of the screen, lets
-clicks through and never moves the real pointer. Script builds keep changes in
-memory by default. To start from a fixture and inspect the resulting save,
-copy `art/screenshots/fresh.json` or `scores.json` to a new temporary directory.
+`crates/app/src/script.rs`. The window hangs off the right edge of the screen
+with only a sliver in sight, lets clicks through and never moves the real
+pointer. Script builds keep changes in memory by default. To start from a
+fixture and inspect the resulting save, copy `art/screenshots/fresh.json` or
+`scores.json` to a new temporary directory.
 
 ```bash
 fixture=$(mktemp -d)
@@ -102,6 +105,8 @@ Bevy does not update then: scripts stall and screenshots are black.
   - `spatial.rs` is the cube as pieces in space, `cubie.rs` the compact form for
     the solver, `turn.rs` turns and notation, `geometry.rs` axes and rotations.
   - `solver.rs` finds short solutions, `method.rs` explains a solve step by step.
+- `crates/acquisition` checks the [stickers of a real cube](docs/physical.md). It
+  depends on cube and runs without Bevy.
 - `crates/gameplay` owns [session transitions, timing, eligibility and history](docs/gameplay.md).
   It also owns command acceptance, request identity, the playback cursor,
   exact score comparison and bounded history. The macOS adapter detects
@@ -128,6 +133,8 @@ Bevy does not update then: scripts stall and screenshots are black.
     updates to the same page. Keep the loaded font handle alive.
   - [Native services](docs/platform.md) belong in the app. Preserve the macOS
     window lifetime workaround in `window.rs` until shutdown tests support removal.
+  - `my_cube.rs` runs the [My Cube](docs/ui.md#my-cube) tab, `my_cube/` has its pages.
+    A real cube never changes the session in Play, scores or tutorial results.
   - `ui/about.rs` is the About dialog. Version and copyright are set in the
     workspace `Cargo.toml`; `build.rs` adds the commit and the tool versions.
   - `save.rs` owns the save and its writer. `save/codec.rs` validates and migrates JSON.

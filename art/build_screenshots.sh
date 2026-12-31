@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Takes the pictures and the film for the website: art/build_screenshots.sh
+# Takes the pictures and the films for the website: art/build_screenshots.sh
 # Needs ffmpeg and cwebp (brew install ffmpeg webp) and Google Chrome. The
 # results go to pages/assets. The cubes are random, so look at the pictures
 # before you commit them. The display has to stay on meanwhile.
@@ -42,6 +42,9 @@ if [[ -z ${CONVERT_ONLY:-} ]]; then
     run patterns fresh
     run turns fresh
     run film fresh
+    run my-cube fresh
+    run my-cube-solve fresh
+    run my-cube-film fresh
 fi
 
 # picture FROM TO [x y width height [scaled width]]
@@ -57,6 +60,9 @@ for name in window hint solved shortest inspection scores earlier about progress
     picture $name $name
 done
 picture ${LAYERS:-final-turn} layers
+for name in side compare done; do
+    picture $name my-cube-$name
+done
 for name in centres edges corners; do
     picture $name $name 60 60 760 760 560
 done
@@ -69,14 +75,22 @@ done
 picture drag/00022 drag 20 10 800 800 640
 picture look/00036 look 20 10 800 800 640
 
+# film TO FILTER FROM...: joins folders with pictures into one film.
+film() {
+    local to=$1 filter=$2 inputs=()
+    shift 2
+    for folder in $@; do inputs+=(-framerate 30 -i "$raw/$folder/%05d.png"); done
+    ffmpeg -v error -y $inputs \
+        -filter_complex "$filter,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
+        -colorspace bt709 -color_primaries bt709 -color_trc iec61966-2-1 -color_range tv \
+        -c:v libx264 -preset veryslow -crf 24 -movflags +faststart "$out/$to.mp4"
+}
+
 # The film starts and ends with the mixed cube, so the loop does not jump.
-ffmpeg -v error -y \
-    -framerate 30 -i "$raw/film-solve/%05d.png" \
-    -framerate 30 -i "$raw/film-mix/%05d.png" \
-    -filter_complex "[0][1]concat=n=2,crop=888:820:0:0,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
-    -colorspace bt709 -color_primaries bt709 -color_trc iec61966-2-1 -color_range tv \
-    -c:v libx264 -preset veryslow -crf 24 -movflags +faststart "$out/solve.mp4"
+film solve "[0][1]concat=n=2,crop=888:820:0:0" film-solve film-mix
 picture film-solve/00001 solve 0 0 888 820
+film my-cube "[0]null" film-my-cube
+picture film-my-cube/00001 my-cube-turn
 
 # A layer in mid-turn, for the picture that links to the website show.
 picture film-solve/00${TURNING:-058} turning 0 0 888 820

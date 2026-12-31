@@ -15,9 +15,41 @@ This project uses **bd** (beads) for issue tracking. Run `bd prime` for full wor
 
 ## Project
 
-How to build and test, the architecture and the conventions are in the last
-sections of [CLAUDE.md](CLAUDE.md). See the [Bevy frame schedule](docs/architecture.md)
-for plugin boundaries and the shared headless test schedule.
+RubicCube is a 3D cube for Apple silicon Macs in Rust and Bevy: Play, My Cube,
+Learn, Tutorial and Scores. It works offline and keeps all data on the Mac.
+[CLAUDE.md](CLAUDE.md#build--test) has the commands, the architecture and the
+conventions in full. Read these sections before you change code.
+
+| Where | What | Read first |
+|---|---|---|
+| `crates/cube` | Cube, notation, both solvers | [cube model](docs/cube-model.md), [solver](docs/solver.md) |
+| `crates/acquisition` | Stickers of a real cube and what is wrong with them | [physical cubes](docs/physical.md) |
+| `crates/gameplay` | Sessions, clock, scores, coaching, physical solves | [gameplay](docs/gameplay.md) |
+| `crates/app` | Bevy, windows, panel, saves | [architecture](docs/architecture.md), [UI](docs/ui.md), [saving](docs/persistence.md) |
+| `pages` | Website and user guide | `guide.html`, `help.html` |
+
+### Rules
+
+- The first three crates build without Bevy and on Rust 1.95.0. Keep it so.
+- Start a fix or a change of the rules with a test that fails.
+- Run `just verify-local` before you hand over, and
+  `cargo test --locked -p rubiccube --features script` when the app changed.
+  Report what you did not run.
+- When a button, a key or a rule changes, change `pages/guide.html`,
+  `pages/help.html` and `CHANGELOG.md` with it. The user reads those.
+- Interface texts are plain British English, short, and name what the user sees.
+- Yellow marks the one next thing to do. Purple is for surfaces.
+- Anything that helps the player rules out a score. A real cube never changes
+  scores or tutorial results.
+- Never write into the user's own save. Script runs need `RUBIC_SAVE` with a
+  disposable file. Ask before you open the app, and say how often and how long.
+- Look at every picture you take before you say that a page is right.
+- After a new or updated library run `python3 scripts/notices.py write`.
+- [Releases](docs/release.md) are signed, notarised and published only when the
+  user asks for that release.
+
+The [programme](docs/programme.md) and [My Cube](docs/my-cube.md) record what the
+user has decided. Ask before you depart from a decision.
 
 ## Quick Reference
 

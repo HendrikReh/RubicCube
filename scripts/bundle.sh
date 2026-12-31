@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "${0:A:h}/.."
 
+# The oldest system the app may ask for. Changing it needs a complete rebuild.
+export MACOSX_DEPLOYMENT_TARGET=13.0
 cargo build --locked --release -p rubiccube
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 copyright=$(sed -n 's/^copyright = "\(.*\)"/\1/p' Cargo.toml)
@@ -17,7 +19,7 @@ app=dist/RubicCube.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp -f "${CARGO_TARGET_DIR:-target}/release/rubiccube" "$app/Contents/MacOS/RubicCube"
-cp LICENSE "$app/Contents/Resources/"
+cp LICENSE THIRD_PARTY_NOTICES.txt "$app/Contents/Resources/"
 
 icons=$(mktemp -d)/RubicCube.iconset
 mkdir -p "$icons"
@@ -56,13 +58,13 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleShortVersionString</key><string>${version}</string>
     <key>CFBundleVersion</key><string>${version}</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.puzzle-games</string>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSMinimumSystemVersion</key><string>${MACOSX_DEPLOYMENT_TARGET}</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSHumanReadableCopyright</key><string>${copyright}</string>
 </dict>
 </plist>
 PLIST
 
-# Signed for this Mac only. Sharing the app needs a Developer ID.
+# Signed for this Mac only. scripts/release.py signs the app for everyone.
 codesign --force --sign - "$app"
 echo "$app"
