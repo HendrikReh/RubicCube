@@ -71,6 +71,7 @@ figcaption { color: var(--muted); font-size: 1rem; margin-top: 12px; }
 
 .install { background: linear-gradient(#3b2f50, #54446b); padding: 88px 0; }
 .columns { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; margin-top: 44px; }
+.columns p + h3 { margin-top: 40px; }
 .needs { margin: 14px 0 0; padding-left: 1.2em; }
 .needs li { margin: 6px 0; }
 .needs code { white-space: nowrap; }
@@ -105,6 +106,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 28px; }
 .guide h3 { margin-top: 40px; }
 .guide h3 + p { margin-top: 8px; }
 .guide figure { margin: 28px 0 0; }
+.preview { background: var(--card); border-radius: 12px; padding: 14px 20px; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
 .square img { width: 100%; border-radius: 14px; }
 .steps { padding-left: 1.7em; margin: 18px 0 0; }

@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RubicCube · Learn to solve the cube, or watch it happen</title>
-  <meta name="description" content="A 3D Rubik’s Cube for Macs with Apple silicon. Play against the clock, let the computer explain a solution, or learn to solve the cube yourself.">
+  <meta name="description" content="A 3D Rubik’s Cube for Macs with Apple silicon. Play against the clock, let the computer explain a solution, learn the method, or solve the real cube in your hands.">
   <meta name="theme-color" content="#20182b">
   <link rel="canonical" href="https://hendrikreh.github.io/RubicCube/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="RubicCube · Learn to solve the cube, or watch it happen">
-  <meta property="og:description" content="A 3D Rubik’s Cube for Macs with Apple silicon. Play against the clock, let the computer explain a solution, or learn to solve the cube yourself.">
+  <meta property="og:description" content="A 3D Rubik’s Cube for Macs with Apple silicon. Play against the clock, let the computer explain a solution, learn the method, or solve the real cube in your hands.">
   <meta property="og:url" content="https://hendrikreh.github.io/RubicCube/">
   <meta property="og:image" content="https://hendrikreh.github.io/RubicCube/assets/social-preview.png">
   <meta property="og:image:width" content="1200">
@@ -28,9 +28,10 @@
     <a class="brand" href="#top"><img src="assets/logo.png" alt="" width="40" height="40">RubicCube</a>
     <nav aria-label="Main menu">
       <a href="#patterns">Patterns</a>
+      <a href="#my-cube">My Cube</a>
       <a href="#tutorial">Tutorial</a>
       <a href="guide.html">Guide</a>
-      <a href="#install">Build it</a>
+      <a href="#install">Download</a>
       <a class="outline" href="https://github.com/HendrikReh/RubicCube">GitHub</a>
     </nav>
   </header>
@@ -39,9 +40,9 @@
     <section class="hero wrap" aria-labelledby="headline">
       <div>
         <h1 id="headline">Learn to solve the cube, or watch it&nbsp;happen</h1>
-        <p class="pitch">RubicCube puts a Rubik’s Cube on your Mac. Race against the clock, let the computer explain its solution, or follow a coach from the first turn to a solved cube.</p>
+        <p class="pitch">RubicCube puts a Rubik’s Cube on your Mac. Race against the clock, let the computer explain its solution, follow a coach through your first solve, or get help with the real cube in your hands.</p>
         <div class="actions">
-          <a class="button" href="#install">Build it yourself</a>
+          <a class="button" href="https://github.com/HendrikReh/RubicCube/releases/latest">Download for Mac</a>
           <a class="more" href="guide.html">Read the guide</a>
         </div>
         <p class="note">For Macs with Apple silicon. Free for noncommercial use.</p>
@@ -51,7 +52,7 @@
           <source src="assets/solve.mp4" type="video/mp4">
         </video>
         <figcaption>
-          <button class="quiet" type="button" id="toggle" hidden>Pause</button>
+          <button class="quiet" type="button" hidden>Pause</button>
           <span>Filmed in the app, at its normal speed.</span>
         </figcaption>
       </figure>
@@ -77,6 +78,25 @@
           <li><img src="assets/pattern-superflip.webp" alt="Every edge is flipped in its place" width="440" height="440" loading="lazy"><h3>Superflip</h3></li>
         </ul>
       </div>
+    </section>
+
+    <section class="wrap split flip" id="my-cube" aria-labelledby="my-cube-title">
+      <div>
+        <h2 id="my-cube-title">Solve the cube in your hands</h2>
+        <p>Copy the stickers of a real cube into the app. It checks that they fit together and then shows you one turn at a time, with the reason for it. You make the turn and press “Done”.</p>
+        <p>Did your cube end up looking different? Say so, and the app finds a new way from there. You can stop at any time and go on another day.</p>
+        <p class="note">My Cube is a preview. It is new and still being tried out with real cubes.</p>
+        <p><a href="guide.html#my-cube">How My Cube works</a></p>
+      </div>
+      <figure class="film">
+        <video poster="assets/my-cube-turn.webp" width="1280" height="820" muted loop playsinline preload="metadata" aria-label="My Cube shows a turn, says what it is for and goes on to the next one after Done.">
+          <source src="assets/my-cube.mp4" type="video/mp4">
+        </video>
+        <figcaption>
+          <button class="quiet" type="button" hidden>Pause</button>
+          <span>Each “Done” brings the next turn.</span>
+        </figcaption>
+      </figure>
     </section>
 
     <section class="wrap split" id="computer" aria-labelledby="computer-title">
@@ -125,18 +145,24 @@
 
     <section class="install" id="install" aria-labelledby="install-title">
       <div class="wrap">
-        <h2 id="install-title">Build it on your Mac</h2>
-        <p class="lead">There is no download. You build the app from its source, which takes three steps and a few minutes.</p>
+        <h2 id="install-title">Get it on your Mac</h2>
+        <p class="lead">Download the ZIP, open it and drag RubicCube to Applications. The app is signed and notarised by Apple.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/HendrikReh/RubicCube/releases/latest">Download for Mac</a>
+          <a class="more" href="https://github.com/HendrikReh/RubicCube/blob/master/CHANGELOG.md">What is new</a>
+        </div>
         <div class="columns">
           <div>
             <h3>What you need</h3>
+            <p>A Mac with Apple silicon (M1 or later) and macOS 13 or later. The app has been tested on macOS 27 with an M4 Pro.</p>
+            <p>You may use, change and share it, but not for commercial purposes. That includes paid lessons. The <a href="https://github.com/HendrikReh/RubicCube/blob/master/LICENSE">licence</a> has the details.</p>
+            <h3>Or build it yourself</h3>
+            <p>It takes three steps and a few minutes. You also need</p>
             <ul class="needs">
-              <li>a Mac with Apple silicon (M1 or later)</li>
               <li>Apple’s Command Line Tools: <code>xcode-select --install</code></li>
               <li>Rust, for example with Homebrew: <code>brew install rust</code></li>
             </ul>
-            <p>The app is signed for the Mac it was built on. Drag it from the <code>dist</code> folder to Applications if you want to keep it.</p>
-            <p>You may use, change and share it, but not for commercial purposes. The <a href="https://github.com/HendrikReh/RubicCube/blob/master/LICENSE">licence</a> has the details.</p>
+            <p>The result is signed for your own Mac only.</p>
           </div>
           <ol class="commands">
             <li>

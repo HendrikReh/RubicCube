@@ -1,6 +1,6 @@
-const video = document.querySelector('.film video');
-if (video) {
-  const toggle = document.getElementById('toggle');
+for (const film of document.querySelectorAll('.film')) {
+  const video = film.querySelector('video');
+  const toggle = film.querySelector('button');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let wanted = !reduced;
   let visible = false;

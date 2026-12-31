@@ -6,6 +6,7 @@
 #
 #     RAW=folder              keep the originals there
 #     CONVERT_ONLY=1          only convert the originals again
+#     ONLY="play film"        take only these again, with the RAW of a full run
 #     LAYERS=layers-2         use another moment of the layer-by-layer solve
 #     TURNING=070             use another frame of the film for the link preview
 set -euo pipefail
@@ -17,18 +18,21 @@ raw=${RAW:-$(mktemp -d)}
 mkdir -p "$raw"
 raw=${raw:A}
 
-# run STEPS SCORES: lets the app follow the steps in the raw folder.
+# run STEPS SCORES [FOLDER]: lets the app follow the steps in the raw folder, or
+# in one of its own where other steps use the same names for their pictures.
 run() {
+    [[ -n ${ONLY:-} && " $ONLY " != *" $1 "* ]] && return
     echo "Taking pictures: $1"
     # A lone ~ moves the pointer off the buttons, so that none is highlighted.
+    mkdir -p "$raw/${3:-}"
     sed 's/^~$/scroll 60 780 0\nwait 0.4/' "$steps/$1.txt" > "$raw/$1.steps"
     # Keep each run's save and any backups separate when RAW is reused.
     local fixture
     fixture=$(mktemp -d "$raw/$1-save.XXXXXXXX")
     cp -f "$steps/$2.json" "$fixture/save.json"
     (
-        cd "$raw"
-        RUBIC_SCRIPT="$1.steps" RUBIC_SAVE="$fixture/save.json" "$root/target/release/rubiccube"
+        cd "$raw/${3:-}"
+        RUBIC_SCRIPT="$raw/$1.steps" RUBIC_SAVE="$fixture/save.json" "$root/target/release/rubiccube"
     )
 }
 
@@ -42,8 +46,8 @@ if [[ -z ${CONVERT_ONLY:-} ]]; then
     run patterns fresh
     run turns fresh
     run film fresh
-    run my-cube fresh
-    run my-cube-solve fresh
+    run my-cube fresh my-cube
+    run my-cube-solve fresh my-cube-solve
     run my-cube-film fresh
 fi
 
@@ -60,9 +64,9 @@ for name in window hint solved shortest inspection scores earlier about progress
     picture $name $name
 done
 picture ${LAYERS:-final-turn} layers
-for name in side compare done; do
-    picture $name my-cube-$name
-done
+picture my-cube/side my-cube-side
+picture my-cube/compare my-cube-compare
+picture my-cube-solve/done my-cube-done
 for name in centres edges corners; do
     picture $name $name 60 60 760 760 560
 done
@@ -97,7 +101,11 @@ picture film-solve/00${TURNING:-058} turning 0 0 888 820
 
 sips -z 96 96 "$root/art/icon.png" --out "$out/logo.png" > /dev/null
 sips -z 180 180 "$root/art/icon.png" --out "$out/apple-touch-icon.png" > /dev/null
+# Chrome sometimes reports an error after it has written the picture.
+rm -f "$out/social-preview.png"
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
     --window-size=1200,630 --allow-file-access-from-files \
-    --screenshot="$out/social-preview.png" "file://${root// /%20}/art/social-preview.html" 2> /dev/null
+    --screenshot="$out/social-preview.png" "file://${root// /%20}/art/social-preview.html" \
+    2> "$raw/chrome.log" || true
+[[ -s $out/social-preview.png ]] || { cat "$raw/chrome.log"; exit 1; }
 echo "Originals: $raw"

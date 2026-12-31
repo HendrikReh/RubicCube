@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Guide · RubicCube</title>
-  <meta name="description" content="How to use RubicCube: turn the cube, set up a position, solve it against the clock, get hints, let the computer explain a solution and learn the method.">
+  <meta name="description" content="How to use RubicCube: turn the cube, set up a position, solve it against the clock, get hints, let the computer explain a solution, learn the method and solve your own cube.">
   <meta name="theme-color" content="#20182b">
   <link rel="canonical" href="https://hendrikreh.github.io/RubicCube/guide.html">
   <meta property="og:type" content="website">
@@ -19,6 +19,7 @@
   <link rel="icon" href="assets/logo.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
+  <script defer src="site.js"></script>
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -27,7 +28,7 @@
     <nav aria-label="Main menu">
       <a href="guide.html" aria-current="page">Guide</a>
       <a href="help.html">Help</a>
-      <a href="./#install">Build it</a>
+      <a href="./#install">Download</a>
       <a class="outline" href="https://github.com/HendrikReh/RubicCube">GitHub</a>
     </nav>
   </header>
@@ -155,18 +156,31 @@
 
       <section id="my-cube" aria-labelledby="my-cube-title">
         <h2 id="my-cube-title">My Cube</h2>
+        <p class="preview"><strong>Preview.</strong> My Cube is new in version 0.3.0 and is still being tried out with real cubes. If something in it is wrong or hard to follow, please <a href="https://github.com/HendrikReh/RubicCube/issues">tell me</a>.</p>
         <p>Here you copy a real cube into the app, one side at a time. Press “Enter a cube”, choose the middle stickers on top and facing you, and press “Enter the stickers”. A cube with other colours fits in too: press “Other colours” and match its six middle stickers.</p>
         <h3>Enter the stickers</h3>
         <p>The app tells you how to hold the cube for each side, and the bar above the grid shows which side belongs above it. Choose a colour, then click a sticker or drag across several. Below each colour you see how many are left. “Undo” takes back one sticker at a time. If you copied a side turned, use “Turn left” or “Turn right”.</p>
         <p>With the keyboard, move with the arrow keys and type the letter of a colour. The next sticker is selected for you.</p>
+        <figure><a class="shot" href="assets/my-cube-side.webp"><img src="assets/my-cube-side.webp" alt="Entering the green side: a grid of nine stickers, a small plan of all six sides and the seven colours to choose from. The cube on the left shows the same stickers." width="1280" height="820" loading="lazy"></a><figcaption>The green side is finished. The yellow button leads to the next one.</figcaption></figure>
         <p>If you know the turns that mixed your cube, press “I know the scramble” and type them instead.</p>
         <h3>Check them</h3>
         <p>“Check” finds stickers that cannot be on one cube and marks them with a ring and a question mark. Compare those with your cube first. If you may have copied a side turned, “Look for a turned side” tries all the ways. It only suggests something when a single answer fits, and changes nothing until you agree.</p>
         <p>A cube that can be solved can still have a wrong sticker. So at the end, compare all six sides and press “Yes, they match”.</p>
+        <figure><a class="shot" href="assets/my-cube-compare.webp"><img src="assets/my-cube-compare.webp" alt="The page Is this your cube? with a plan of all six sides next to the finished cube" width="1280" height="820" loading="lazy"></a><figcaption>Hold your cube as the page says and compare it once.</figcaption></figure>
         <h3>Solve it</h3>
         <p>Now the app shows you one turn at a time and says what it is for. The cube in the picture makes the turn first. Then you make it with yours and press “Done” or <kbd>Space</kbd>. “Show again” or <kbd>R</kbd> repeats the picture. Now and then you turn the whole cube in your hands instead of a layer.</p>
+        <figure class="film">
+          <video poster="assets/my-cube-turn.webp" width="1280" height="820" muted loop playsinline preload="metadata" aria-label="My Cube shows a turn, says what it is for and goes on to the next one after Done.">
+            <source src="assets/my-cube.mp4" type="video/mp4">
+          </video>
+          <figcaption>
+            <button class="quiet" type="button" hidden>Pause</button>
+            <span>The picture turns first, then you. “Done” brings the next turn.</span>
+          </figcaption>
+        </figure>
         <p>Choose how much help you want. “Teach me” explains every turn. “Guide me” shows all turns of a step at once. “Hint” only says what to do next, and you find the turns yourself. Press “I did it” to see how your cube should look then.</p>
         <p>The solve has seven stages, the same as in Learn and in the tutorial. After each one the app tells you how your cube should look. In the last stage the lower layers get mixed up for a while. They come back with the last corner.</p>
+        <figure><a class="shot" href="assets/my-cube-done.webp"><img src="assets/my-cube-done.webp" alt="Stage 6 is done. The page says how the cube should look and what the last stage does." width="1280" height="820" loading="lazy"></a><figcaption>After every stage you can check your cube against the picture.</figcaption></figure>
         <p>“Watch the rest” plays the remaining turns in the picture while your cube waits. “Short way” looks for fewer turns but does not explain them, and there may be an even shorter way. “Back to the lesson” brings the explanations back. “Look back” or <kbd>←</kbd> goes through what you did before.</p>
         <h3>If your cube looks different</h3>
         <p>Press “It looks different” or <kbd>H</kbd>. If you know which turns you made, type them. Otherwise enter the stickers again. The app then finds a new way from there.</p>
