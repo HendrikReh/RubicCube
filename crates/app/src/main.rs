@@ -5,7 +5,10 @@ mod coach;
 mod frame;
 mod game;
 mod input;
+mod my_cube;
 pub(crate) use gameplay::lessons;
+#[cfg_attr(not(test), expect(dead_code, reason = "no page archives or exports a cube yet"))]
+mod physical;
 mod platform;
 mod playback;
 #[cfg(feature = "profiling")]
@@ -16,6 +19,7 @@ mod scene;
 #[cfg(feature = "script")]
 mod script;
 mod sound;
+mod storage;
 mod theme;
 mod timing;
 mod ui;
@@ -40,6 +44,18 @@ fn startup_save() -> save::Save {
     }
 }
 
+/// Where the cubes of My Cube are, if they are kept at all.
+fn cube_folder() -> Option<std::path::PathBuf> {
+    #[cfg(feature = "script")]
+    {
+        script::cube_folder()
+    }
+    #[cfg(not(feature = "script"))]
+    {
+        platform::save_folder()
+    }
+}
+
 fn main() -> AppExit {
     let save = startup_save();
 
@@ -50,6 +66,7 @@ fn main() -> AppExit {
             .set(LogPlugin { filter: "warn,rubiccube=info".into(), ..default() }),
     )
     .insert_resource(save)
+    .insert_resource(my_cube::Shelf::at(cube_folder()))
     .add_plugins((
         frame::FramePlugin,
         window::LifecyclePlugin,

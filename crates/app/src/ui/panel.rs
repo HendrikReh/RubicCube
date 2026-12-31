@@ -1,4 +1,4 @@
-//! The panel on the right: Play, Learn, Tutorial and Scores.
+//! The panel on the right: Play, My Cube, Learn, Tutorial and Scores.
 //!
 //! The tab bar, notice, footer and current page have independent cache keys.
 //! The scroll container survives every change.
@@ -11,6 +11,7 @@ use crate::actions::{Action, Screen, Tab, next_chapter};
 use crate::coach::{Coach, Finished, Mode};
 use crate::game::{Game, Method, Outcome, Setup};
 use crate::lessons::{Block, Pieces, TOPICS};
+use crate::my_cube::Workspace;
 use crate::playback::Playback;
 use crate::puzzle::Puzzle;
 use crate::save::{
@@ -92,20 +93,22 @@ pub fn spawn(mut commands: Commands) {
 pub struct Panel {
     tab: Option<Tab>,
     notice: Option<(Status, bool)>,
-    sound: Option<bool>,
+    /// Whether the sound is on, and whether there is a cube to reset.
+    footer: Option<(bool, bool)>,
     page: Option<Page>,
     instructions: Instructions,
 }
 
 pub fn rebuild(
     mut commands: Commands,
-    (screen, game, coach, playback, puzzle, save): (
+    (screen, game, coach, playback, puzzle, save, workspace): (
         Res<Screen>,
         Res<Game>,
         Res<Coach>,
         Res<Playback>,
         Res<Puzzle>,
         Res<Save>,
+        Res<Workspace>,
     ),
     tabs: Single<Entity, With<Tabs>>,
     notice: Single<Entity, With<Notice>>,
@@ -119,7 +122,8 @@ pub fn rebuild(
             || coach.is_changed()
             || playback.is_changed()
             || puzzle.is_changed()
-            || save.is_changed())
+            || save.is_changed()
+            || workspace.is_changed())
     {
         return;
     }
@@ -133,14 +137,17 @@ pub fn rebuild(
         commands.entity(*notice).despawn_children().with_children(|p| draw_notice(p, status));
         last.notice = Some(status);
     }
-    if last.sound != Some(save.settings.sound) {
+    let footer_state = (save.settings.sound, screen.tab != Tab::MyCube);
+    if last.footer != Some(footer_state) {
         commands.entity(*footer).despawn_children().with_children(|p| {
             let label = if save.settings.sound { "Sound is on" } else { "Sound is off" };
             button(p, label, Action::ToggleSound, Style::Quiet);
             button(p, "About", Action::About(true), Style::Quiet);
-            button(p, "Solved cube", Action::Reset, Style::Quiet);
+            if footer_state.1 {
+                button(p, "Solved cube", Action::Reset, Style::Quiet);
+            }
         });
-        last.sound = Some(save.settings.sound);
+        last.footer = Some(footer_state);
     }
 
     // A clock tick changes Game. Learn and Scores can ignore all gameplay activity.
@@ -148,10 +155,11 @@ pub fn rebuild(
         match (&last.page, screen.tab) {
             (Some(Page::Scores(s)), Tab::Scores) if s.board == screen.board => return,
             (Some(Page::Learn(_)), Tab::Learn) if !screen.is_changed() => return,
+            (Some(Page::MyCube(_)), Tab::MyCube) if !workspace.is_changed() => return,
             _ => {}
         }
     }
-    let page = Page::new(&screen, &game, &coach, &playback, &puzzle, &save);
+    let page = Page::new(&screen, &game, &coach, &playback, &puzzle, &save, &workspace);
     let (heading, text) = page.instructions(&coach, &playback);
     if !last.instructions.update(heading, text) && last.page.as_ref() == Some(&page) {
         return;
@@ -167,6 +175,7 @@ pub fn rebuild(
             let board = play.setup.board().and_then(|id| save.board(id.key()));
             draw_play(p, play, &last.instructions, board);
         }
+        Page::MyCube(page) => super::my_cube::draw(p, page),
         Page::Learn(learn) => draw_learn(p, learn),
         Page::Tutorial(tutorial) => draw_tutorial(p, tutorial, &last.instructions),
         Page::Scores(scores) => {
@@ -253,7 +262,7 @@ fn title(parent: &mut ChildSpawnerCommands, text: &str) {
 }
 
 /// Starts a new part of the page.
-fn heading(parent: &mut ChildSpawnerCommands, text: &str) {
+pub fn heading(parent: &mut ChildSpawnerCommands, text: &str) {
     parent.spawn((
         Text::new(text),
         theme::heading(),
@@ -261,11 +270,11 @@ fn heading(parent: &mut ChildSpawnerCommands, text: &str) {
     ));
 }
 
-fn text(parent: &mut ChildSpawnerCommands, text: &str) {
+pub fn text(parent: &mut ChildSpawnerCommands, text: &str) {
     parent.spawn((Text::new(text), theme::body()));
 }
 
-fn note(parent: &mut ChildSpawnerCommands, text: &str) {
+pub fn note(parent: &mut ChildSpawnerCommands, text: &str) {
     parent.spawn((Text::new(text), theme::note()));
 }
 
@@ -1001,6 +1010,7 @@ mod tests {
             .init_resource::<Playback>()
             .init_resource::<Puzzle>()
             .init_resource::<Save>()
+            .init_resource::<Workspace>()
             .add_systems(Startup, spawn)
             .add_systems(Update, rebuild);
         app
@@ -1066,6 +1076,7 @@ mod tests {
             let first = page.single().unwrap()[0];
             let expected = match screen.tab {
                 Tab::Play => "Set up a cube",
+                Tab::MyCube => "My Cube",
                 Tab::Learn => "Learn",
                 Tab::Tutorial => "Your first solve",
                 Tab::Scores => "High scores",
@@ -1080,10 +1091,16 @@ mod tests {
             .init_resource::<Playback>()
             .init_resource::<Puzzle>()
             .init_resource::<Save>()
+            .init_resource::<Workspace>()
+            .init_resource::<crate::my_cube::Reading>()
             .init_resource::<crate::view::View>()
             .init_resource::<Assets<Font>>()
+            .init_resource::<Assets<Image>>()
             .init_resource::<HoverMap>()
             .add_message::<MouseWheel>()
+            .add_message::<bevy::window::WindowEvent>()
+            .add_message::<bevy::window::RequestRedraw>()
+            .add_message::<Action>()
             .add_plugins(crate::ui::UiPlugin)
             .add_systems(
                 PostUpdate,

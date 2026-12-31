@@ -113,6 +113,28 @@ fn the_last_stage_can_be_picked_up_halfway() {
     }
 }
 
+/// Between two rounds the last stage recognises itself. One turn away from
+/// there it does not, but the first turns of the new plan can lead back.
+#[test]
+fn a_cube_left_inside_a_twisting_round_always_has_a_plan() {
+    let rng = RefCell::new(fastrand::Rng::with_seed(34));
+    for _ in 0..40 {
+        let cancel = Cancellation::default();
+        let start = || Ok(random_cube(&mut rng.borrow_mut()));
+        let mut c = method::practice_position(Stage::TwistCorners, start, &cancel).unwrap();
+        for step in method::plan(&c, &cancel).unwrap() {
+            for turn in step.turns {
+                c.apply(turn);
+                let mut rest = c.clone();
+                let plan = method::plan(&c, &cancel).unwrap();
+                method::validate_plan(&c, &plan).unwrap();
+                plan.iter().for_each(|step| rest.apply_all(&step.turns));
+                assert!(rest.is_solved());
+            }
+        }
+    }
+}
+
 #[test]
 fn plans_are_bound_to_the_initial_frame_and_structure() {
     let mut rng = fastrand::Rng::with_seed(73);
@@ -143,6 +165,12 @@ fn plans_are_bound_to_the_initial_frame_and_structure() {
         for step in &mut broken {
             step.stage = first;
         }
+        assert_eq!(method::validate_plan(&start, &broken), Err(SolveError::InvalidPlan));
+        // A step that claims to belong to the next stage already.
+        let last = steps.iter().rposition(|step| step.stage == Stage::WhiteCross).unwrap();
+        assert!(last > 0);
+        let mut broken = steps.clone();
+        broken[last].stage = Stage::WhiteCorners;
         assert_eq!(method::validate_plan(&start, &broken), Err(SolveError::InvalidPlan));
         let mut broken = steps.clone();
         broken[0].text.clear();

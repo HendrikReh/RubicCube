@@ -3,6 +3,7 @@
 //! Purple is the one hue that is not on the cube, so the studio and the panel
 //! are aubergine and all six sticker colours stand out against them.
 
+use bevy::color::Luminance;
 use bevy::prelude::*;
 use bevy::text::{FontSize, FontWeight, LineHeight};
 use cube::Face;
@@ -46,11 +47,19 @@ pub fn sticker(face: Face) -> Color {
 }
 
 /// The same colour, still recognisable but stepping back.
-pub fn sticker_dimmed(face: Face) -> Color {
-    let c = sticker(face).to_srgba();
+pub fn dimmed(color: Color) -> Color {
+    let c = color.to_srgba();
     let grey = 0.35 * c.red + 0.5 * c.green + 0.15 * c.blue;
     let mix = |v: f32| (v * 0.38 + grey * 0.62) * 0.36 + 0.035;
     Color::srgb(mix(c.red), mix(c.green), mix(c.blue))
+}
+
+/// A place whose sticker is not known yet.
+pub const UNKNOWN: Color = Color::srgb(0.247, 0.216, 0.294);
+
+/// For letters on a sticker, whichever is easier to read.
+pub fn ink(paper: Color) -> Color {
+    if paper.to_linear().luminance() > 0.2 { ON_ACCENT } else { Color::WHITE }
 }
 
 /// Avenir Next ships with every Mac.
@@ -65,6 +74,12 @@ pub fn font(size: f32, weight: u16) -> TextFont {
 
 pub fn title() -> (TextFont, TextColor) {
     (font(22.0, 700), TextColor(TEXT))
+}
+
+/// For names that people make up. A word longer than its line goes on in the
+/// next one instead of running out of its box.
+pub fn long_words() -> TextLayout {
+    TextLayout::linebreak(LineBreak::WordOrCharacter)
 }
 
 pub fn heading() -> (TextFont, TextColor) {

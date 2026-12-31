@@ -12,6 +12,7 @@ publish = false
 cube = { path = "../cube" }
 
 [dev-dependencies]
+acquisition = { path = "../acquisition" }
 fastrand = "2"
 
 [lints]

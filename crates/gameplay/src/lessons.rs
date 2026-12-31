@@ -94,7 +94,8 @@ impl StepId {
 
     pub fn parse(key: &str) -> Option<Self> {
         let tasks = CHAPTERS.iter().flat_map(|c| c.tasks).map(|t| t.id);
-        let demos = TOPICS.iter().flat_map(|t| t.blocks).filter_map(|block| match block {
+        let blocks = TOPICS.iter().map(|t| t.blocks).chain(HANDS_ON.iter().map(|(_, b)| *b));
+        let demos = blocks.flatten().filter_map(|block| match block {
             Block::Demo { id, .. } => Some(*id),
             _ => None,
         });
@@ -597,10 +598,174 @@ pub const TOPICS: [Topic; 12] = [
     },
 ];
 
+// --- My Cube -------------------------------------------------------------------
+
+/// What the first chapters say to somebody with a real cube in both hands. Each
+/// demonstration leaves the cube as it was, so it can be tried on any cube.
+const HANDS_ON: [(ChapterId, &[Block]); 3] = [
+    (
+        ChapterId::HandleTheCube,
+        &[
+            Text(
+                "Hold the cube in both hands, one side towards you and one on top. The cube in \
+                 the picture is held the same way.",
+            ),
+            Heading("Centres"),
+            Text(
+                "The piece in the middle of a side never changes places. That is why sides are \
+                 named by their middle colour, and why two of them say how to hold the cube.",
+            ),
+            Demo {
+                id: StepId("whole-cube"),
+                name: "Turn the whole cube",
+                sequence: "y y'",
+                text: "All of it moves in your hands and no layer turns.",
+            },
+            Heading("Stay in step"),
+            Text(
+                "Nobody sees your cube but you. Press Done after you have made a turn. If the \
+                 two ever look different, say so and compare them.",
+            ),
+        ],
+    ),
+    (
+        ChapterId::ReadTheMoves,
+        &[
+            Text(
+                "Every side has a letter. R is the right side, L the left, U the upper side, D \
+                 the one below, F the front and B the back.",
+            ),
+            Text(
+                "A letter alone is a quarter turn clockwise, as if you were looking straight at \
+                 that side. A mark (') means counterclockwise and a 2 means a half turn.",
+            ),
+            Demo {
+                id: StepId("there-and-back"),
+                name: "There and back",
+                sequence: "R R' U2 U2 F' F",
+                text: "Try it with your own cube. Afterwards it looks as before.",
+            },
+            Heading("Sides that face away"),
+            Text(
+                "Seen from the front, clockwise goes the other way round at the back. Follow the \
+                 edge that the text names, or look straight at that side.",
+            ),
+        ],
+    ),
+    (
+        ChapterId::FirstSequence,
+        &[
+            Text(
+                "Solving is mostly a few short sequences done at the right moment. This is the \
+                 one you will use most: right, up, right back, up back.",
+            ),
+            Demo {
+                id: StepId("six-rounds"),
+                name: "Six rounds",
+                sequence: "R U R' U' R U R' U' R U R' U' R U R' U' R U R' U' R U R' U'",
+                text: "In between, your cube looks mixed up. After the sixth round it looks as \
+                       before, so do all six.",
+            },
+        ],
+    ),
+];
+
+impl ChapterId {
+    /// The chapter for a real cube. A stage reads the same as in Learn, and its
+    /// demonstrations start from the position that they solve, yellow side up.
+    pub fn hands_on(self) -> &'static [Block] {
+        match self {
+            Self::Stage(stage) => TopicId::Stage(stage).topic().blocks,
+            _ => HANDS_ON.iter().find(|(id, _)| *id == self).expect("all three are there").1,
+        }
+    }
+}
+
+/// What a finished stage looks like, for a check by eye. Held yellow side up.
+pub const fn finished(stage: Stage) -> &'static str {
+    match stage {
+        Stage::WhiteCross => {
+            "Look at the bottom: four white edges around the white centre. The other colour of \
+             each edge meets the centre beside it."
+        }
+        Stage::WhiteCorners => {
+            "The whole bottom is white, and the lowest row of every side has the colour of its \
+             centre."
+        }
+        Stage::MiddleEdges => {
+            "The two lower layers are finished. Only the top layer is still mixed up."
+        }
+        Stage::YellowCross => "All four edges on top show yellow. The corners do not matter yet.",
+        Stage::YellowEdges => {
+            "The cross on top is yellow, and the other colour of each edge meets the centre \
+             beside it."
+        }
+        Stage::PlaceCorners => {
+            "Every corner on top is between the centres of its three colours. Some may still be \
+             twisted."
+        }
+        Stage::TwistCorners => "Every side has one colour.",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use cube::{Cube, inverse_sequence, parse_sequence};
+
+    /// Whoever tries them with a cube in the middle of a solve must not lose it.
+    #[test]
+    fn what_hands_try_first_leaves_the_cube_as_it_was() {
+        let mixed = Cube::from_sequence(&parse_sequence("R U2 F' L D B2 U' R2 F").unwrap());
+        for (id, blocks) in HANDS_ON {
+            let demos: Vec<_> = blocks
+                .iter()
+                .filter_map(|block| match block {
+                    Demo { sequence, .. } => Some(parse_sequence(sequence).unwrap()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(demos.len(), 1, "{id:?}");
+            let mut cube = mixed.clone();
+            cube.apply_all(&demos[0]);
+            assert_eq!(cube.facelets(), mixed.facelets(), "{id:?}");
+        }
+    }
+
+    #[test]
+    fn every_chapter_has_something_to_read_and_something_to_watch() {
+        let mut ids = Vec::new();
+        for chapter in ChapterId::ALL {
+            let blocks = chapter.hands_on();
+            assert!(blocks.iter().any(|block| matches!(block, Text(_))), "{chapter:?}");
+            let demos = blocks.iter().filter_map(|block| match block {
+                Demo { id, .. } => Some(*id),
+                _ => None,
+            });
+            let before = ids.len();
+            ids.extend(demos);
+            assert!(ids.len() > before, "{chapter:?}");
+        }
+        for id in &ids {
+            assert_eq!(StepId::parse(id.key()), Some(*id));
+            assert_eq!(ids.iter().filter(|other| *other == id).count(), 1, "{id:?}");
+        }
+    }
+
+    /// The method builds on white and ends on yellow. No other colour belongs to
+    /// a stage, so naming one would be wrong for most ways of holding the cube.
+    #[test]
+    fn every_stage_ends_with_something_else_to_look_for() {
+        let texts = Stage::ALL.map(finished);
+        for (i, text) in texts.iter().enumerate() {
+            assert!(text.ends_with('.'), "{text}");
+            assert!(!texts[..i].contains(text), "{text}");
+            for colour in ["red", "green", "blue", "orange"] {
+                let words = text.split(|c: char| !c.is_alphabetic());
+                assert!(!words.into_iter().any(|word| word.eq_ignore_ascii_case(colour)), "{text}");
+            }
+        }
+    }
 
     #[test]
     fn every_demo_and_task_is_a_valid_sequence() {

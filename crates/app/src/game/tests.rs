@@ -3,7 +3,10 @@
 mod computer;
 mod frame;
 mod input;
+mod keeping;
+mod layout;
 mod lifecycle;
+mod my_cube;
 mod playback;
 mod setup;
 mod solving;
@@ -23,6 +26,8 @@ struct Session(App);
 impl Session {
     fn new() -> Self {
         AsyncComputeTaskPool::get_or_init(Default::default);
+        // For the layout, which would find it only after some other test.
+        bevy::tasks::ComputeTaskPool::get_or_init(Default::default);
         let mut app = App::new();
         app.init_resource::<Time>()
             .init_resource::<Time<Real>>()
@@ -39,6 +44,13 @@ impl Session {
                 ambiguity_detection: LogLevel::Error,
                 ..default()
             });
+            schedule.set_executor(SingleThreadedExecutor::new());
+        });
+        // The other executor would run background jobs whenever it waits.
+        app.edit_schedule(Startup, |schedule| {
+            schedule.set_executor(SingleThreadedExecutor::new());
+        });
+        app.edit_schedule(PostStartup, |schedule| {
             schedule.set_executor(SingleThreadedExecutor::new());
         });
         Self(app)

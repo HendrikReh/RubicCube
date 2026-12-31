@@ -14,7 +14,10 @@
 //! sleep 5             (waits, but lets the app save power meanwhile)
 //! click x y           drag x1 y1 x2 y2 [seconds]
 //! scroll x y amount   type RUr      (capital letters hold Shift)
-//! key Space           press "label" (the button with that text)
+//! key Space           (also Shift-Left, Cmd-z)
+//! press "label"       (the button with that text)
+//! write any text      (into a field, with its spaces)
+//! stickers WW..R      (fails unless My Cube shows these 54)
 //! size 960 640        shot file.png
 //! film folder 30      cut           (a picture of every frame, and the end of that)
 //! solve [seconds]     turns seconds R U2 F'       (as if by hand, at that pace)
@@ -47,6 +50,12 @@ pub fn save_file() -> Save {
         return Save::default();
     };
     Save::load_from(&path)
+}
+
+/// Cubes go next to the save, under the same conditions.
+pub fn cube_folder() -> Option<PathBuf> {
+    let path = fixture_path(std::env::var_os("RUBIC_SAVE")?.as_ref())?;
+    Some(path.parent()?.to_owned())
 }
 
 /// Protect the whole save folder, including backups and the writer lock.
@@ -86,8 +95,12 @@ fn fixture_path(path: &Path) -> Option<PathBuf> {
     Some(file)
 }
 
-/// A window that macOS keeps drawing without being in anyone's way: on top, in
-/// the corner, and clicks go through it.
+/// Points of the window that stay on the screen. macOS stops drawing a window
+/// that is out of sight completely, and scripts would stall.
+const SLIVER: f32 = 2.0;
+
+/// A window that macOS keeps drawing without being in anyone's way: on top, but
+/// past the right edge of the screen, and clicks go through the sliver left.
 pub fn window_plugin(mut window: Window) -> WindowPlugin {
     if let Some(scale) = reference_scale() {
         let size = window.resolution.size();
@@ -96,12 +109,25 @@ pub fn window_plugin(mut window: Window) -> WindowPlugin {
     }
     window.focused = false;
     window.window_level = WindowLevel::AlwaysOnTop;
-    window.position = WindowPosition::At(IVec2::new(2540, 1300));
+    // With a title bar, macOS would move the whole window back onto the screen.
+    window.decorations = false;
+    window.has_shadow = false;
+    let (screens, scale) = crate::platform::screens();
+    if let Some(position) = out_of_the_way(&screens) {
+        window.position = WindowPosition::At((position * scale).as_ivec2());
+    }
     WindowPlugin {
         primary_window: Some(window),
         primary_cursor_options: Some(CursorOptions { hit_test: false, ..default() }),
         ..default()
     }
+}
+
+/// Where the top left of the window goes, in points. No screen continues past
+/// the rightmost one. Half way down, the sliver is in sight at any window size.
+fn out_of_the_way(screens: &[Rect]) -> Option<Vec2> {
+    let screen = screens.iter().max_by(|a, b| a.max.x.total_cmp(&b.max.x))?;
+    Some(Vec2::new(screen.max.x - SLIVER, screen.center().y))
 }
 
 /// Fixed scale and simulation clock are opt-in for the reference suite.
@@ -137,7 +163,13 @@ impl Plugin for ScriptPlugin {
         app.insert_resource(GlobalVolume::new(bevy::audio::Volume::SILENT));
         app.insert_resource(Script { commands, ..default() })
             .add_systems(Last, stay_awake)
-            .add_systems(First, run.after(bevy::ecs::message::MessageUpdateSystems));
+            // Picking has to read a click in the frame that sends it. A frame
+            // later, one goes astray now and then.
+            .add_systems(
+                First,
+                run.after(bevy::ecs::message::MessageUpdateSystems)
+                    .before(bevy::picking::PickingSystems::Input),
+            );
     }
 }
 
@@ -146,6 +178,8 @@ struct Script {
     commands: VecDeque<String>,
     wait: f32,
     drag: Option<Drag>,
+    /// The button goes down there in the next frame, and up in the one after.
+    click: Option<Vec2>,
     pressed: Option<Vec2>,
     asleep: bool,
     /// Since the last `log`.
@@ -197,6 +231,14 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
         let file = folder.join(format!("{count:05}.png"));
         world.spawn(Screenshot::primary_window()).observe(save_to_disk(file));
     }
+    if let Some(at) = script.click.take() {
+        // This frame is part of the pause after the command. The reference
+        // pictures depend on how long a script takes.
+        script.wait -= dt;
+        button(world, at, ButtonState::Pressed);
+        script.pressed = Some(at);
+        return;
+    }
     if let Some(at) = script.pressed.take() {
         button(world, at, ButtonState::Released);
         return;
@@ -232,7 +274,10 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
                 world.resource::<Puzzle>(),
                 world.resource::<Jobs>(),
                 world.resource::<Coach>(),
-            );
+            ) && !world.resource::<crate::my_cube::Search>().is_busy()
+                && !world.resource::<crate::my_cube::Planner>().is_busy()
+                && !world.resource::<crate::my_cube::Shelf>().is_busy()
+                && !world.resource::<crate::my_cube::Projector>().is_running();
             if !idle {
                 assert!(left > 0.0, "still busy");
                 script.commands.push_front(format!("until idle {}", left - 0.05));
@@ -244,12 +289,15 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
             script.commands.push_front(format!("down {} {}", rest[0], rest[1]));
         }
         "down" => {
-            button(world, point(0), ButtonState::Pressed);
-            script.pressed = Some(point(0));
+            script.click = Some(point(0));
         }
         "press" => {
             let label = line["press".len()..].trim().trim_matches('"').to_owned();
-            let at = find_button(world, &label).unwrap_or_else(|| panic!("no button {label:?}"));
+            let Some(at) = find_button(world, &label) else {
+                let mut texts = world.query::<&Text>();
+                let seen: Vec<_> = texts.iter(world).map(|text| &text.0).collect();
+                panic!("no button {label:?} among {seen:?}");
+            };
             script.commands.push_front(format!("click {} {}", at.x, at.y));
         }
         "drag" => {
@@ -274,24 +322,40 @@ fn step(world: &mut World, script: &mut Script, dt: f32) {
         }
         "type" => {
             for c in rest.concat().chars() {
-                type_key(
-                    world,
-                    Key::Character(c.to_lowercase().to_string().into()),
-                    c.is_uppercase(),
-                );
+                let key = Key::Character(c.to_lowercase().to_string().into());
+                type_key(world, key, c.is_uppercase().then_some(SHIFT));
             }
         }
+        "write" => {
+            for c in line["write".len()..].trim().chars() {
+                let key = if c == ' ' { Key::Space } else { Key::Character(c.to_string().into()) };
+                type_key(world, key, None);
+            }
+        }
+        "stickers" => {
+            let shown = world.resource::<crate::my_cube::Workspace>().stickers();
+            assert_eq!(shown.as_deref(), rest.first().copied(), "stickers of My Cube");
+        }
         "key" => {
-            let key = match rest[0] {
+            let (held, name) = match rest[0].split_once('-') {
+                Some(("Shift", name)) => (Some(SHIFT), name),
+                Some(("Cmd", name)) => (Some(COMMAND), name),
+                _ => (None, rest[0]),
+            };
+            let key = match name {
                 "Space" => Key::Space,
                 "Escape" => Key::Escape,
                 "Enter" => Key::Enter,
                 "Backspace" => Key::Backspace,
+                "Tab" => Key::Tab,
                 "Left" => Key::ArrowLeft,
                 "Right" => Key::ArrowRight,
+                "Up" => Key::ArrowUp,
+                "Down" => Key::ArrowDown,
+                one if one.chars().count() == 1 => Key::Character(one.into()),
                 other => panic!("unknown key {other}"),
             };
-            type_key(world, key, false);
+            type_key(world, key, held);
         }
         "size" => {
             let entity = window(world);
@@ -439,7 +503,11 @@ fn button(world: &mut World, at: Vec2, state: ButtonState) {
     world.write_message(event);
 }
 
-fn type_key(world: &mut World, key: Key, shift: bool) {
+type Modifier = (Key, KeyCode);
+const SHIFT: Modifier = (Key::Shift, KeyCode::ShiftLeft);
+const COMMAND: Modifier = (Key::Super, KeyCode::SuperLeft);
+
+fn type_key(world: &mut World, key: Key, held: Option<Modifier>) {
     let window = window(world);
     let mut send = |key: Key, key_code: KeyCode, state: ButtonState| {
         let event =
@@ -447,13 +515,13 @@ fn type_key(world: &mut World, key: Key, shift: bool) {
         world.write_message(WindowEvent::KeyboardInput(event.clone()));
         world.write_message(event);
     };
-    if shift {
-        send(Key::Shift, KeyCode::ShiftLeft, ButtonState::Pressed);
+    if let Some((modifier, code)) = &held {
+        send(modifier.clone(), *code, ButtonState::Pressed);
     }
     send(key.clone(), KeyCode::F35, ButtonState::Pressed);
     send(key, KeyCode::F35, ButtonState::Released);
-    if shift {
-        send(Key::Shift, KeyCode::ShiftLeft, ButtonState::Released);
+    if let Some((modifier, code)) = held {
+        send(modifier, code, ButtonState::Released);
     }
 }
 
@@ -470,6 +538,29 @@ fn find_button(world: &mut World, label: &str) -> Option<Vec2> {
         let (node, transform) = buttons.get(world, entity).ok()?;
         (node.size().x > 0.0).then(|| transform.translation * node.inverse_scale_factor())
     })
+}
+
+#[test]
+fn only_a_sliver_of_the_window_is_on_any_screen() {
+    let main = Rect::new(0.0, 0.0, 3840.0, 2160.0);
+    let left = Rect::new(-1512.0, 600.0, 0.0, 1582.0);
+    let right = Rect::new(3840.0, -300.0, 5400.0, 2260.0);
+    let above = Rect::new(600.0, -1440.0, 3160.0, 0.0);
+    // The largest window a script opens: 1280 x 820 at 2x on a 1x screen.
+    let size = Vec2::new(2560.0, 1640.0);
+    for screens in [vec![main], vec![main, left], vec![right, main], vec![main, above, left]] {
+        let position = out_of_the_way(&screens).unwrap();
+        let window = Rect::from_corners(position, position + size);
+        let seen: Vec<Vec2> = screens
+            .iter()
+            .map(|screen| screen.intersect(window).size())
+            .filter(|seen| seen.x * seen.y > 0.0)
+            .collect();
+        assert_eq!(seen.len(), 1, "{screens:?}");
+        assert_eq!(seen[0].x, SLIVER, "{screens:?}");
+        assert!(seen[0].y > 100.0, "{screens:?}");
+    }
+    assert_eq!(out_of_the_way(&[]), None);
 }
 
 #[test]

@@ -12,12 +12,13 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
-    "portable": ["-p", "cube", "-p", "gameplay", "--lib", "--tests"],
+    "portable": ["-p", "cube", "-p", "gameplay", "-p", "acquisition", "--lib", "--tests"],
     "persistence": ["-p", "rubiccube", "--bin", "rubiccube"],
 }
 # A passing package with a removed, renamed or ignored regression merits review.
 REQUIRED = {
-    "portable": {"transition_matrix", "generated_transitions"},
+    "portable": {"transition_matrix", "generated_transitions", "physical_transition_matrix",
+                 "scheme_inventory_and_locked_centres"},
     "persistence": {
         "game::tests::tutorial::queued_turns_in_one_frame_complete_the_chapter_once",
         "game::tests::tutorial::demonstrations_require_a_turn_to_show",
@@ -81,7 +82,7 @@ def run_tests(scope, work):
 
 
 def covered_lines(lcov, scope):
-    groups = {"cube": {}, "gameplay": {}} if scope == "portable" else {"persistence": {}}
+    groups = {"cube": {}, "gameplay": {}, "acquisition": {}} if scope == "portable" else {"persistence": {}}
     for record in lcov.split("end_of_record"):
         source = re.search(r"^SF:(.*)$", record, re.M)
         if not source:
@@ -93,6 +94,8 @@ def covered_lines(lcov, scope):
             group = "persistence"
         elif scope == "portable" and path.is_relative_to(ROOT / "crates/cube/src"):
             group = "cube"
+        elif scope == "portable" and path.is_relative_to(ROOT / "crates/acquisition/src"):
+            group = "acquisition"
         elif scope == "portable" and path.is_relative_to(ROOT / "crates/gameplay/src"):
             group = "gameplay"
         else:

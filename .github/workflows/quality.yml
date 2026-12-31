@@ -29,7 +29,7 @@ jobs:
       - name: Test portable packages at their minimum Rust version
         run: |
           rustup toolchain install 1.95.0 --profile minimal
-          cargo +1.95.0 test --locked -p cube -p gameplay
+          cargo +1.95.0 test --locked -p cube -p gameplay -p acquisition
       - run: python3 scripts/coverage.py portable
       - name: Audit locked dependencies
         run: |

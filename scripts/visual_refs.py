@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 
 FIXTURES = Path(__file__).resolve().parents[1] / "art/screenshots"
-SUITES = ("reference", "playback", "tutorial")
+SUITES = ("reference", "playback", "tutorial", "my-cube", "my-cube-solve")
 SCALES = (1, 2)
 # Allow rounding by one level in an 8-bit channel, even at antialiased edges.
 MAX_DELTA = 1

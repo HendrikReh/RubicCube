@@ -20,3 +20,7 @@ profiling = []
 name = "engine_profile"
 test = true
 required-features = ["profiling"]
+
+[[example]]
+name = "facelet_check"
+test = true

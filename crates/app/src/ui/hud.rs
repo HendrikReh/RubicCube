@@ -2,9 +2,10 @@
 //! the timer.
 
 use super::widgets::{Style, button_base, button_layout};
-use crate::actions::Action;
+use crate::actions::{Action, Screen, Tab};
 use crate::coach::{Coach, Mode};
 use crate::game::{Game, Method, Phase, Setup};
+use crate::my_cube::Workspace;
 use crate::playback::Playback;
 use crate::save::Solver;
 use crate::theme;
@@ -18,6 +19,19 @@ pub struct Title;
 
 #[derive(Component)]
 pub struct Subtitle;
+
+/// Labels belong either to the puzzle or to the cube in My Cube.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum About {
+    Puzzle,
+    MyCube,
+}
+
+#[derive(Component)]
+pub struct MyCubeTitle;
+
+#[derive(Component)]
+pub struct MyCubeSubtitle;
 
 /// The timer and the turns, whatever is there of them.
 #[derive(Component)]
@@ -90,27 +104,47 @@ pub fn spawn(mut commands: Commands) {
             Pickable::IGNORE,
         ))
         .with_children(|hud| {
+            let labels = Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: px(4),
+                max_width: percent(80),
+                ..default()
+            };
+            let subtitle = || {
+                (
+                    Text::default(),
+                    theme::font(15.0, 500),
+                    TextColor(theme::TEXT.with_alpha(0.86)),
+                    Pickable::IGNORE,
+                )
+            };
             hud.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(4),
-                    max_width: percent(80),
-                    ..default()
-                },
+                About::Puzzle,
+                labels.clone(),
                 Pickable::IGNORE,
                 children![
                     (Title, Text::default(), theme::title(), Pickable::IGNORE),
+                    (Subtitle, subtitle()),
+                ],
+            ));
+            hud.spawn((
+                About::MyCube,
+                Node { display: Display::None, ..labels },
+                Pickable::IGNORE,
+                children![
                     (
-                        Subtitle,
+                        MyCubeTitle,
                         Text::default(),
-                        theme::font(15.0, 500),
-                        TextColor(theme::TEXT.with_alpha(0.86)),
+                        theme::title(),
+                        theme::long_words(),
                         Pickable::IGNORE,
                     ),
+                    (MyCubeSubtitle, subtitle()),
                 ],
             ));
             hud.spawn((
                 Bottom,
+                About::Puzzle,
                 Node {
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
@@ -468,6 +502,32 @@ pub fn update_labels(
     }
 }
 
+/// In My Cube, the picture has a heading of its own and no timer below it.
+pub fn show_my_cube(
+    screen: Res<Screen>,
+    workspace: Res<Workspace>,
+    mut parts: Query<(&About, &mut Node)>,
+    mut title: Single<&mut Text, (With<MyCubeTitle>, Without<MyCubeSubtitle>)>,
+    mut subtitle: Single<&mut Text, (With<MyCubeSubtitle>, Without<MyCubeTitle>)>,
+) {
+    if !(screen.is_changed() || workspace.is_changed()) {
+        return;
+    }
+    let my_cube = screen.tab == Tab::MyCube;
+    for (about, mut node) in &mut parts {
+        let shown = (*about == About::MyCube) == my_cube;
+        let display = if shown { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    if my_cube {
+        let (name, holding) = workspace.heading();
+        set_text(&mut title, name);
+        set_text(&mut subtitle, holding);
+    }
+}
+
 /// Tells the camera how much room is left for the cube.
 pub fn report_size(
     bottom: Single<&ComputedNode, With<Bottom>>,
@@ -668,6 +728,7 @@ mod tests {
             .init_resource::<Screen>()
             .init_resource::<Puzzle>()
             .init_resource::<Save>()
+            .init_resource::<Workspace>()
             .add_systems(Startup, (spawn, panel::spawn))
             .add_systems(PostUpdate, (panel::rebuild, update_strip, update_timer, update_labels));
         app.update();

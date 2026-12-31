@@ -121,6 +121,11 @@ impl std::fmt::Display for InvalidRotation {
 }
 impl std::error::Error for InvalidRotation {}
 
+/// Cross product of two unit normals.
+pub(crate) fn cross(a: Vec3i, b: Vec3i) -> Vec3i {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
 /// One of the 24 rotations of the cube, as a row-major integer matrix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rot([[i8; 3]; 3]);
@@ -134,9 +139,7 @@ impl TryFrom<[Vec3i; 3]> for Rot {
             return Err(InvalidRotation);
         }
         let [a, b, c] = rows;
-        let cross =
-            [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-        if cross != c {
+        if cross(a, b) != c {
             return Err(InvalidRotation);
         }
         Ok(Self(rows))

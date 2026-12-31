@@ -11,6 +11,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use crate::platform::FOLDER;
+pub use crate::storage::Problem;
 
 use gameplay::{Completion, ComputerTimes, Scores};
 
@@ -83,17 +84,6 @@ impl Default for Settings {
     fn default() -> Self {
         Settings { sound: true, inspection: false, speed: Speed::Normal }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Problem {
-    Damaged,
-    Unsupported,
-    Unreadable,
-    Recovery,
-    Locked,
-    Changed,
-    Write,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

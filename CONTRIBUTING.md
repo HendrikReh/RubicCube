@@ -1,7 +1,7 @@
 # Contributing to RubicCube
 
 Use Rust 1.100.1 with rustfmt and Clippy to match the main checks. The
-portable `cube` and `gameplay` packages support Rust 1.95.0. The macOS app
+portable `cube`, `acquisition` and `gameplay` packages support Rust 1.95.0. The macOS app
 needs at least 1.97.1 for Bevy 0.20.1, Apple silicon and the Xcode Command
 Line Tools. Use Python 3.9 or later for repository checks. The optional
 [justfile](justfile) was tested with just 1.43.1.
@@ -30,6 +30,7 @@ fixing it. Keep the failing scenario as a regression and update the
 | `clippy` | `cargo clippy --locked --workspace --all-targets -- -D warnings` then `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` |
 | `test` | `cargo test --locked --workspace` then `cargo test --locked --workspace --all-features` |
 | `test-engine` | `cargo test --locked -p cube` |
+| `test-acquisition` | `cargo test --locked -p acquisition` |
 | `test-gameplay` | `cargo test --locked -p gameplay` |
 | `test-integration` | `cargo test --locked -p rubiccube` then `cargo test --locked -p rubiccube --all-features` |
 | `docs-check` | `python3 -B -m unittest discover -s scripts` then `python3 scripts/check_docs.py` then `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps` |
@@ -52,7 +53,7 @@ and signs it for local use.
 The [pull request workflow](.github/workflows/quality.yml) runs the portable
 suites on Linux and the full workspace on macOS, with read-only checkout and
 no release credentials. To repeat the minimum compiler checks using rustup,
-run `cargo +1.95.0 test --locked -p cube -p gameplay` and
+run `cargo +1.95.0 test --locked -p cube -p gameplay -p acquisition` and
 `cargo +1.97.1 check --locked -p rubiccube --all-features`. Check the two
 application builds with `cargo build --locked -p rubiccube --features script`
 and `cargo build --locked --release -p rubiccube`. Hosted checks do not

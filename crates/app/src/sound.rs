@@ -1,6 +1,6 @@
 //! Sound effects, synthesised by art/build_sounds.py.
 
-use crate::actions::Accepted;
+use crate::actions::{Accepted, Screen, Tab};
 use crate::frame::Frame;
 use crate::puzzle::{By, TurnBegan};
 use crate::save::Save;
@@ -18,6 +18,10 @@ pub enum Sound {
     Wrong,
     Solved,
     Record,
+    /// The learner has confirmed a cube in My Cube, or finished a stage there.
+    Agreed,
+    /// The learner's own cube is solved.
+    Finished,
 }
 
 /// Keep receipts and cues available even in a replay without an audio device.
@@ -99,6 +103,7 @@ fn play(
     mut commands: Commands,
     sounds: Res<Sounds>,
     save: Res<Save>,
+    screen: Res<Screen>,
     mut turns: MessageReader<TurnBegan>,
     mut others: MessageReader<Sound>,
     mut last_variant: Local<usize>,
@@ -108,6 +113,12 @@ fn play(
         others.clear();
         return;
     }
+    if screen.tab == Tab::MyCube {
+        // The puzzle is out of sight, and the cube in the picture does not turn.
+        turns.clear();
+    }
+    // These would seem to be about the cube being entered.
+    let seen = screen.tab != Tab::MyCube;
     let mut start = |source: &Handle<AudioSource>, volume: f32, speed: f32| {
         commands.spawn((
             AudioPlayer::new(source.clone()),
@@ -129,10 +140,13 @@ fn play(
         match sound {
             Sound::Tap => start(&sounds.tap, 0.25, 1.0),
             Sound::Tick => start(&sounds.tick, 0.6, 1.0),
-            Sound::Step => start(&sounds.step, 0.4, 1.0),
-            Sound::Wrong => start(&sounds.wrong, 0.45, 1.0),
-            Sound::Solved => start(&sounds.solved, 0.6, 1.0),
-            Sound::Record => start(&sounds.record, 0.7, 1.0),
+            Sound::Agreed => start(&sounds.step, 0.4, 1.0),
+            Sound::Step if seen => start(&sounds.step, 0.4, 1.0),
+            Sound::Wrong if seen => start(&sounds.wrong, 0.45, 1.0),
+            Sound::Finished => start(&sounds.solved, 0.6, 1.0),
+            Sound::Solved if seen => start(&sounds.solved, 0.6, 1.0),
+            Sound::Record if seen => start(&sounds.record, 0.7, 1.0),
+            Sound::Step | Sound::Wrong | Sound::Solved | Sound::Record => {}
         }
     }
 }

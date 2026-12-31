@@ -1,0 +1,177 @@
+# A guided solve in My Cube: every page of it, the arrow, and coming back.
+wait 2
+key Cmd-5
+wait 0.8
+# The introductions
+press "Show the list"
+wait 0.8
+shot course.png
+press "2. Read the moves"
+wait 1.2
+shot introduction.png
+press "Introductions"
+wait 0.8
+press "All cubes"
+wait 0.8
+# One wrong turn after six stages, so the first stage is soon done again. The
+# last one, with its warning, comes next.
+press "Enter a cube"
+wait 0.8
+press "I know the scramble"
+write x2 R' D' R D R' D' R D U R' D' R D R' D' R D R' D' R D R' D' R D U' x2 F
+key Enter
+wait 0.8
+shot compare.png
+press "Yes, they match"
+until idle 10
+wait 0.8
+shot grip.png
+key Space
+until idle 10
+wait 0.8
+# In the middle of the turn, then at rest with the arrow
+key r
+wait 1
+shot turning.png
+until idle 10
+shot turn.png
+press "Guide me"
+until idle 10
+wait 0.8
+shot group.png
+press "Hint"
+wait 0.8
+shot hint.png
+press "I did it"
+wait 0.8
+shot goal.png
+press "Show the turns"
+wait 0.8
+press "Teach me"
+wait 0.8
+press "Watch the rest"
+wait 3
+shot watch.png
+press "Back to my cube"
+wait 0.8
+press "Short way"
+until idle 20
+wait 0.8
+shot short.png
+press "Keep learning"
+wait 0.8
+key Left
+wait 0.8
+shot past.png
+press "Back to now"
+wait 0.8
+key h
+wait 0.8
+shot help.png
+press "I made other turns"
+wait 0.8
+write F
+wait 0.3
+shot moved.png
+key Enter
+wait 0.8
+shot changed.png
+press "Yes, they match"
+until idle 10
+wait 0.8
+press "About this stage"
+wait 1.2
+shot stage.png
+press "Back to your cube"
+wait 0.8
+key Space
+until idle 10
+wait 0.8
+shot done.png
+# The last stage, all turns of a step at once
+press "Go on"
+wait 0.8
+press "Guide me"
+until idle 10
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+shot rounds.png
+# Leaving and coming back
+key Escape
+wait 0.8
+shot list.png
+press "Go on"
+wait 0.8
+shot again.png
+press "Yes, they match"
+until idle 20
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+shot solved.png
+press "All cubes"
+wait 0.8
+# The smallest window, and the cube held another way
+size 960 640
+wait 1
+press "Enter a cube"
+wait 0.8
+press "red"
+wait 0.3
+shot small-hold.png
+press "I know the scramble"
+write R U2 F' L D B2 U' R2 F
+key Enter
+wait 0.8
+press "Yes, they match"
+until idle 10
+wait 0.8
+key Space
+until idle 10
+wait 0.8
+shot small-turn.png
+press "Guide me"
+until idle 10
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+key Space
+until idle 20
+wait 0.8
+shot small-group.png
+press "It looks different"
+wait 0.8
+shot small-help.png
+press "Back to the turns"
+wait 0.8
+press "Hint"
+wait 0.8
+press "I did it"
+wait 0.8
+shot small-goal.png
+quit

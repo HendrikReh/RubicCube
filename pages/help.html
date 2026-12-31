@@ -92,7 +92,23 @@
     <p>Quit all copies and move the entire RubicCube folder out of Application Support. This resets settings and finished chapters too. If you move only <code>save.json</code>, the app can restore a backup.</p>
 
     <h2>Can I enter the colours of my own cube?</h2>
-    <p>No. But it works the other way round: do the turns at the top left on a real, solved cube, held with green in front and white on top. Then both cubes are in the same position.</p>
+    <p>Yes, in <a href="guide.html#my-cube">My Cube</a>. The app checks whether the stickers fit together and then shows you turn by turn how to solve that cube.</p>
+    <p>It also works the other way round: do the turns at the top left in Play on a real, solved cube, held with green in front and white on top. Then both cubes are in the same position.</p>
+
+    <h2>My Cube says that my cube cannot be solved</h2>
+    <p>Usually a sticker is wrong or a side was copied turned. Look at the marked stickers first and check which side belongs above. If they all match your cube, press “Check” once more. The app then tells you which kind of piece was put in wrongly or twisted, and how to put it right by hand. No turns can do that.</p>
+
+    <h2>Where are the cubes I entered?</h2>
+    <p>On the first page of My Cube, even after you have quit RubicCube. They are in the folder <code>physical</code> next to your scores, on your Mac only.</p>
+
+    <h2>My cube no longer matches the picture</h2>
+    <p>That happens to everyone. Press “It looks different” in My Cube. If you know which turns you made, type them. If not, enter the stickers again. The app finds a new way from there, and nothing you did before is lost.</p>
+
+    <h2>My Cube says that changes are not saved</h2>
+    <p>Usually the disk is full. Make some room and press “Try again” before you quit. If another copy of RubicCube is open, only the first one saves your cubes. Quit the other copy.</p>
+
+    <h2>Why does R not turn anything in My Cube?</h2>
+    <p>There, letters enter colours: R is red. The cube in Play stays as you left it. Press <kbd>⌘ 1</kbd> to go back to it.</p>
 
     <h2>The build fails</h2>
     <p>Update Rust with <code>brew upgrade rust</code> or <code>rustup update</code>. The app needs a recent version. If the linker is missing, install Apple’s tools with <code>xcode-select --install</code>.</p>

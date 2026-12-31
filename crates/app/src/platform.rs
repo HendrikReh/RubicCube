@@ -132,6 +132,31 @@ fn request_interactive_priority() {
     }
 }
 
+/// Every screen in points with y down from the top of the first one, and the
+/// scale by which winit divides the position of a new window.
+#[cfg(all(feature = "script", target_os = "macos"))]
+pub fn screens() -> (Vec<bevy::math::Rect>, f32) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSScreen;
+
+    let Some(main) = MainThreadMarker::new() else { return (Vec::new(), 1.0) };
+    let frames: Vec<_> = NSScreen::screens(main).iter().map(|screen| screen.frame()).collect();
+    // AppKit measures y up from the bottom of the first screen.
+    let height = frames.first().map_or(0.0, |frame| frame.size.height);
+    let screens = frames.iter().map(|frame| {
+        let (x, y) = (frame.origin.x, height - frame.origin.y - frame.size.height);
+        let (right, bottom) = (x + frame.size.width, y + frame.size.height);
+        bevy::math::Rect::new(x as f32, y as f32, right as f32, bottom as f32)
+    });
+    let scale = NSScreen::mainScreen(main).map_or(1.0, |screen| screen.backingScaleFactor());
+    (screens.collect(), scale as f32)
+}
+
+#[cfg(all(feature = "script", not(target_os = "macos")))]
+pub fn screens() -> (Vec<bevy::math::Rect>, f32) {
+    (Vec::new(), 1.0)
+}
+
 /// Queue the same AppKit action as Cmd-Q, outside the current Bevy frame.
 #[cfg(all(feature = "script", target_os = "macos"))]
 pub fn request_termination() -> bool {

@@ -5,6 +5,7 @@ use crate::frame::Frame;
 use crate::game::{Game, Jobs, Method, Setup};
 use crate::input::Hand;
 use crate::lessons::{Pieces, TopicId};
+use crate::my_cube::{Intent, Reading, Reply, Workspace};
 use crate::playback::Playback;
 use crate::puzzle::{By, Pace, Puzzle, TurnBegan};
 use crate::save::{Save, Speed};
@@ -31,14 +32,16 @@ impl Plugin for CommandPlugin {
 pub enum Tab {
     #[default]
     Play,
+    MyCube,
     Learn,
     Tutorial,
     Scores,
 }
 
 impl Tab {
-    pub const ALL: [(Tab, &'static str); 4] = [
+    pub const ALL: [(Tab, &'static str); 5] = [
         (Tab::Play, "Play"),
+        (Tab::MyCube, "My Cube"),
         (Tab::Learn, "Learn"),
         (Tab::Tutorial, "Tutorial"),
         (Tab::Scores, "Scores"),
@@ -78,10 +81,27 @@ pub enum Action {
     },
     Chapter(ChapterId),
     Board(BoardId),
+    MyCube(Intent),
     /// Opens or closes the dialog.
     About(bool),
     /// Version and technical details, for the clipboard.
     CopyReport,
+}
+
+impl Action {
+    /// My Cube covers the puzzle. Nothing done there may turn, replace or stop
+    /// what goes on in Play, and nothing outside may change the stickers.
+    fn belongs_to(self, tab: Tab) -> bool {
+        match self {
+            Action::Tab(_)
+            | Action::About(_)
+            | Action::CopyReport
+            | Action::ToggleSound
+            | Action::RetrySave => true,
+            Action::MyCube(_) => tab == Tab::MyCube,
+            _ => tab != Tab::MyCube,
+        }
+    }
 }
 
 /// What the panel shows, and whether the About dialog is over it.
@@ -132,6 +152,50 @@ pub fn controls(puzzle: &Puzzle, coach: &Coach, playback: &Playback, screen: &Sc
 /// One receipt per accepted gameplay command, in input order.
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Accepted(pub Command);
+
+/// Stickers never become commands for the puzzle.
+fn edit(
+    intent: Intent,
+    workspace: &mut Workspace,
+    clipboard: &mut Clipboard,
+    sounds: &mut MessageWriter<Sound>,
+) {
+    let reply = match intent {
+        Intent::Paste => {
+            clipboard_text(clipboard).map_or(Reply::Ignored, |text| workspace.paste(&text))
+        }
+        _ => workspace.apply(intent),
+    };
+    match reply {
+        Reply::Ignored => {}
+        Reply::Done => {
+            if !intent.is_quiet() {
+                sounds.write(Sound::Tap);
+            }
+        }
+        Reply::Agreed => {
+            sounds.write(Sound::Agreed);
+        }
+        Reply::Solved => {
+            sounds.write(Sound::Finished);
+        }
+    }
+}
+
+/// Read only when asked to paste.
+fn clipboard_text(clipboard: &mut Clipboard) -> Option<String> {
+    // A script must not depend on what the user has copied, or show it.
+    if cfg!(feature = "script") {
+        return None;
+    }
+    match clipboard.fetch_text().poll_result()? {
+        Ok(text) => Some(text),
+        Err(error) => {
+            warn!("pasting failed: {error}");
+            None
+        }
+    }
+}
 
 /// UI-only requests end here. Each gameplay action produces a single command.
 fn translate(
@@ -212,6 +276,7 @@ fn translate(
             screen.copied = None;
         }
         Action::CopyReport => screen.copied = Some(facts.copy_report(clipboard)),
+        Action::MyCube(_) => unreachable!("My Cube has commands of its own"),
     }
     sounds.write(Sound::Tap);
     None
@@ -220,7 +285,7 @@ fn translate(
 fn perform(
     mut actions: MessageReader<Action>,
     time: Res<Time<Real>>,
-    mut screen: ResMut<Screen>,
+    (mut screen, mut workspace, mut reading): (ResMut<Screen>, ResMut<Workspace>, ResMut<Reading>),
     mut game: ResMut<Game>,
     mut jobs: ResMut<Jobs>,
     mut puzzle: ResMut<Puzzle>,
@@ -236,15 +301,40 @@ fn perform(
     mut began: MessageWriter<TurnBegan>,
 ) {
     let mut drag = None;
-    for &action in actions.read() {
+    reading.look(workspace.in_front(&screen), time.delta());
+    for &(mut action) in actions.read() {
         // The modal can open earlier in this same batch, after key translation.
-        if screen.about && !matches!(action, Action::About(_) | Action::CopyReport) {
+        // So can another tab. Late keys and clicks must not reach what is there now.
+        if screen.about && !matches!(action, Action::About(_) | Action::CopyReport)
+            || !action.belongs_to(screen.tab)
+        {
             if matches!(action, Action::Release { .. }) {
                 puzzle.cancel_drag();
             }
             continue;
         }
         if action == Action::About(true) {
+            *hand = Hand::Free;
+            puzzle.cancel_drag();
+        }
+        if let Action::MyCube(Intent::Press { space }) = action {
+            // Keys before this one can have moved the focus or turned the page.
+            let Some(pressed) = workspace.pressed(space) else { continue };
+            action = pressed;
+        }
+        if let Action::MyCube(intent) = action {
+            let read = reading.is_done(workspace.page());
+            if read || !intent.is_answer() {
+                workspace.set_read(read);
+                workspace.set_time(crate::save::now());
+                edit(intent, &mut workspace, &mut clipboard, &mut sounds);
+            }
+            continue;
+        }
+        if let Action::Tab(tab) = action
+            && (tab == Tab::MyCube) != (screen.tab == Tab::MyCube)
+        {
+            // Another cube is in the picture now. A drag was not meant for that.
             *hand = Hand::Free;
             puzzle.cancel_drag();
         }

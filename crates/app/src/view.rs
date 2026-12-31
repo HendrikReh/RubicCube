@@ -7,12 +7,13 @@ use crate::frame::Frame;
 use crate::game::{Game, Phase};
 use crate::input::Hand;
 use crate::lessons::Pieces;
+use crate::my_cube::Workspace;
 use crate::playback::Playback;
 use crate::puzzle::Puzzle;
 use crate::scene::{Highlight, MainCamera};
 use bevy::prelude::*;
 use cube::{Axis, Cube, Rot, Vec3i};
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 pub struct ViewPlugin;
 
@@ -124,7 +125,7 @@ fn settle(
     mut puzzle: ResMut<Puzzle>,
     mut game: ResMut<Game>,
     mut playback: ResMut<Playback>,
-    coach: Res<Coach>,
+    (coach, screen): (Res<Coach>, Res<Screen>),
     camera: Single<&Camera, With<MainCamera>>,
 ) {
     let aspect = camera.logical_viewport_size().map_or(1.0, |size| size.x / size.y);
@@ -143,7 +144,8 @@ fn settle(
 
     // A pending solution uses the names of the faces at the start of the search.
     // Once loaded, playback.rename can keep it in sync with the view again.
-    let may_rename = view.home.is_none()
+    let may_rename = screen.tab != Tab::MyCube
+        && view.home.is_none()
         && !coach.is_active()
         && puzzle.is_idle()
         && !matches!(*hand, Hand::OnSticker { .. } | Hand::Turning { .. });
@@ -197,6 +199,14 @@ fn point_out(
     highlight.set_if_neq(next);
 }
 
+/// Where the puzzle was seen from before My Cube took its place, and where My
+/// Cube looks now.
+struct Aside {
+    puzzle: Vec2,
+    zoom: f32,
+    look: (Vec2, bool, u32),
+}
+
 /// Explanations say "in front" and "on the right", so the cube must not be left
 /// lying the other way round while one is on screen.
 fn hold_still(
@@ -204,8 +214,33 @@ fn hold_still(
     coach: Res<Coach>,
     playback: Res<Playback>,
     game: Res<Game>,
+    workspace: Res<Workspace>,
+    mut aside: Local<Option<Aside>>,
     mut view: ResMut<View>,
 ) {
+    if screen.tab == Tab::MyCube {
+        let look = workspace.look();
+        if aside.as_ref().is_none_or(|aside| aside.look != look) {
+            let (puzzle, zoom) =
+                aside.as_ref().map_or((view.target, view.zoom), |aside| (aside.puzzle, aside.zoom));
+            *aside = Some(Aside { puzzle, zoom, look });
+            let (at, held, _) = look;
+            // The short way round, after any number of full turns.
+            let turns = ((view.target.x - at.x) / TAU).round();
+            let at = at + Vec2::X * turns * TAU;
+            view.look(at);
+            view.home = held.then_some(at);
+        }
+        return;
+    }
+    if let Some(aside) = aside.take() {
+        // The puzzle is back in the same frame, seen as it was. Gliding there
+        // would pass other corners, and those rename its sides.
+        view.look(aside.puzzle);
+        (view.yaw, view.pitch) = aside.puzzle.into();
+        view.zoom = aside.zoom;
+        view.home = None;
+    }
     // A completed solution can still be reviewed with Back. Renaming its
     // turns would leave references to "front" and "right" in the old frame.
     let explaining = coach.is_active()

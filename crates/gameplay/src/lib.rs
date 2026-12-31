@@ -110,3 +110,4 @@ pub use scores::{BEST, ComputerScore, RECENT, Score, Scores};
 mod progress;
 pub use progress::{Achievement, Progress, Unit};
 pub mod coaching;
+pub mod physical;

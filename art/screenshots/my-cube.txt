@@ -1,0 +1,170 @@
+# Every page of My Cube, entered with the keyboard, the pointer and by dragging.
+wait 2
+key Cmd-5
+wait 0.8
+shot first.png
+key Enter
+press "Other colours"
+wait 0.8
+shot colours.png
+press "Done"
+key Enter
+wait 0.8
+type gggwobyy
+wait 0.3
+shot side.png
+# White and yellow cannot share an edge.
+key Shift-Right
+key Shift-Left
+key Up
+key Up
+key Right
+type w
+key Shift-Right
+key Shift-Right
+key Shift-Right
+key Shift-Right
+key Down
+key Down
+key Right
+type y
+wait 0.8
+shot clash.png
+key Cmd-z
+key Cmd-z
+# Back to where the cube was, then the other five sides.
+stickers ....W........R....GGGWGOBYY....Y........O........B....
+key Shift-Right
+type ogobybyg
+key Enter
+type wowgwrgg
+key Enter
+type rrwrbobr
+key Enter
+type bwbborry
+key Enter
+type yooyrwwy
+stickers BWBBWORRYOGOBRYBYGGGGWGOBYYYOOYYRWWYRRWROBOBRWOWGBWRGG
+key Enter
+wait 0.8
+shot compare.png
+# A side that was copied turned
+press "Change a sticker"
+# An answer needs a page that has been there for a moment, and so does a press
+# close to the one before.
+wait 0.8
+press "Turn right"
+press "Check"
+wait 0.8
+shot impossible.png
+press "Look for a turned side"
+until idle 10
+wait 0.8
+shot turned.png
+press "Use the suggestion"
+wait 0.8
+stickers BWBBWORRYOGOBRYBYGGGGWGOBYYYOOYYRWWYRRWROBOBRWOWGBWRGG
+press "Yes, they match"
+until idle 10
+wait 0.8
+shot ready.png
+key Escape
+wait 0.8
+press "Name a cube"
+write Kitchen cube
+wait 0.3
+shot name.png
+key Enter
+wait 0.8
+press "I know the scramble"
+write R U2 Q
+key Enter
+wait 0.5
+shot scramble.png
+key Escape
+wait 0.3
+key Enter
+wait 0.8
+type rrr
+press "Other grip or colours"
+wait 0.8
+shot question.png
+press "Keep it"
+key Escape
+wait 0.8
+shot list.png
+# The smallest window
+size 960 640
+wait 1
+shot small-list.png
+press "Go on"
+wait 0.8
+shot small-side.png
+# As far as Tab goes: the focus has to stay in sight.
+key Shift-Tab
+wait 0.5
+shot small-focus.png
+press "Check"
+wait 0.8
+shot small-missing.png
+key Escape
+key Escape
+wait 0.8
+press "Open"
+wait 0.8
+shot small-ready.png
+# The same stickers with the pointer. A yellow one on top, then white along
+# the front: the warning appears during the stroke and must not move the grid.
+key Escape
+wait 0.8
+press "Enter a cube"
+wait 0.8
+press "Enter the stickers"
+wait 0.8
+click 833 209
+wait 0.8
+click 763 414
+click 669 347
+wait 0.2
+stickers ....W..Y.....R........G........Y........O........B....
+click 833 258
+wait 0.8
+click 611 414
+drag 617 226 721 226 1.0
+wait 0.3
+stickers ....W..Y.....R....WWW.G........Y........O........B....
+shot small-stroke.png
+press "Turn right"
+wait 0.2
+stickers ....W..Y.....R......W.GW..W....Y........O........B....
+# The turn, then the stroke sticker by sticker
+press "Undo"
+press "Undo"
+wait 0.2
+stickers ....W..Y.....R....WW..G........Y........O........B....
+press "Undo"
+press "Undo"
+wait 0.2
+stickers ....W..Y.....R........G........Y........O........B....
+press "Redo"
+press "Redo"
+press "Redo"
+wait 0.2
+stickers ....W..Y.....R....WWW.G........Y........O........B....
+click 916 414
+click 669 242
+wait 0.2
+stickers ....W..Y.....R....W.W.G........Y........O........B....
+press "Clear all"
+wait 0.2
+stickers ....W........R........G........Y........O........B....
+key Cmd-z
+wait 0.2
+stickers ....W..Y.....R....W.W.G........Y........O........B....
+key Cmd-1
+wait 0.8
+key Cmd-5
+wait 0.8
+stickers ....W..Y.....R....W.W.G........Y........O........B....
+wait 0.5
+quit

@@ -14,13 +14,14 @@ profiling = ["script"]
 # Lets a script press buttons and take screenshots; see src/script.rs.
 script = ["dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 
-# Only scripted Quit needs to send a message through the AppKit event loop.
+# Only scripts need AppKit: to quit through its event loop and to find the screens.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
-objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSApplication", "NSResponder"] }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSApplication", "NSResponder", "NSScreen", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSThread"] }
 
 [dependencies]
+acquisition = { path = "../acquisition" }
 gameplay = { path = "../gameplay" }
 cube = { path = "../cube" }
 fastrand = "2"

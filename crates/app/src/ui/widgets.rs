@@ -1,11 +1,13 @@
 //! Buttons, text and scrolling.
 
-use crate::actions::Action;
+use crate::actions::{Action, Screen};
+use crate::my_cube::{Reading, Workspace};
 use crate::theme;
 use bevy::ecs::hierarchy::ChildSpawnerCommands;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input_focus::InputFocus;
 use bevy::picking::hover::{HoverMap, Hovered};
+use bevy::picking::pointer::{PointerId, PointerLocation};
 use bevy::prelude::*;
 use bevy::ui::{InteractionDisabled, Pressed};
 use bevy::ui_widgets::{Activate, ActivateOnPress, Button};
@@ -18,7 +20,7 @@ pub struct Look {
     pressed: Color,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
     /// The one thing to do next.
     Primary,
@@ -60,7 +62,7 @@ impl Style {
         }
     }
 
-    fn text(self) -> Color {
+    pub fn text(self) -> Color {
         if self == Style::Primary { theme::ON_ACCENT } else { theme::TEXT }
     }
 }
@@ -78,6 +80,15 @@ pub fn shade(action: Action) -> impl Bundle {
     let color = Color::BLACK.with_alpha(0.55);
     let look = Look { normal: color, hovered: color, pressed: color };
     (action, Button, ActivateOnPress, Hovered::default(), look, BackgroundColor(color))
+}
+
+/// One side of an unfolded cube, as a button. The one on display has a light
+/// frame, which shows without telling colours apart.
+pub fn plate(action: Action, selected: bool) -> impl Bundle {
+    let normal = if selected { theme::MUTED } else { theme::PLASTIC };
+    let hovered = if selected { theme::MUTED } else { theme::LINE };
+    let look = Look { normal, hovered, pressed: theme::MUTED };
+    (action, Button, ActivateOnPress, Hovered::default(), look, BackgroundColor(normal))
 }
 
 pub fn button_layout() -> Node {
@@ -121,7 +132,7 @@ pub fn large_button(parent: &mut ChildSpawnerCommands, label: &str, action: Acti
     ));
 }
 
-fn button_label(label: &str, font: TextFont, color: Color) -> impl Bundle {
+pub fn button_label(label: &str, font: TextFont, color: Color) -> impl Bundle {
     (Text::new(label), font, TextColor(color), TextLayout::no_wrap(), Pickable::IGNORE)
 }
 
@@ -160,11 +171,18 @@ pub fn card(parent: &mut ChildSpawnerCommands, content: impl FnOnce(&mut ChildSp
 pub fn activate(
     event: On<Activate>,
     buttons: Query<&Action>,
+    pointers: Query<(&PointerId, &PointerLocation)>,
+    (screen, workspace, reading): (Res<Screen>, Res<Workspace>, Res<Reading>),
     mut actions: MessageWriter<Action>,
     mut focus: ResMut<InputFocus>,
 ) {
     if let Ok(action) = buttons.get(event.entity) {
-        actions.write(*action);
+        let mouse = pointers.iter().find(|(id, _)| id.is_mouse());
+        let at = mouse.and_then(|(_, place)| Some(place.location()?.position));
+        // My Cube and the way out put another button under the pointer.
+        if !at.is_some_and(|at| reading.repeats(at, workspace.in_front(&screen))) {
+            actions.write(*action);
+        }
         // Otherwise the space bar would press this button again.
         focus.clear();
     }

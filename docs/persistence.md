@@ -1,14 +1,17 @@
 # Saving and recovery
 
 RubicCube stores scores, settings and tutorial progress in
-`~/Library/Application Support/RubicCube/save.json`. Normal builds ignore
+`~/Library/Application Support/RubicCube/save.json`. [Sessions with real cubes](#sessions-with-real-cubes)
+have a folder of their own. Normal builds ignore
 `RUBIC_SAVE`. Script builds choose a disposable fixture or use memory before
 loading any save. See the [automation instructions](../CLAUDE.md).
 
 ## Opening a session
 
 [Startup](../crates/app/src/main.rs) selects the destination.
-[Storage](../crates/app/src/save/storage.rs) handles files and ownership.
+[Opening](../crates/app/src/save/storage.rs) decides what to do with each kind of file.
+[Storage](../crates/app/src/storage.rs) owns locking, bounded reads, replacement and backups
+for every document of the app.
 [The codec](../crates/app/src/save/codec.rs) validates and converts JSON without
 touching the filesystem. Only the live [Save](../crates/app/src/save.rs)
 holds a writer. On shutdown it explicitly unlocks the file before closing
@@ -130,7 +133,7 @@ It cannot authenticate a deliberately edited local file.
 
 This is a cooperative lock. Close all copies before editing files by hand.
 A crash can leave a temporary sibling or extra backup. Startup ignores temporary
-files. The app syncs file contents but makes no guarantee about directory entries
+files of the save and deletes those of the sessions. The app syncs file contents but makes no guarantee about directory entries
 after sudden power loss.
 
 ## Recovery example
@@ -143,6 +146,157 @@ backup folder until the reopened app shows the expected data. To start over,
 move the entire RubicCube folder aside. Removing only the primary can restore
 a backup on launch.
 
+## Sessions with real cubes
+
+The [store](../crates/app/src/physical/store.rs) keeps entered stickers and confirmed solves
+of real cubes in `physical` beside the save. It never opens `save.json`, and the save never
+looks into this folder. [My Cube](ui.md#my-cube) opens it at launch in the background and
+writes after every answer.
+
+| File | Content |
+| --- | --- |
+| `physical/index.json` | Profiles, one line per session and the deletions that are not finished |
+| `physical/index.json.lock` | Ownership of the whole folder |
+| `physical/sessions/<id>.json` | One session, complete in itself |
+
+An identifier is 32 random hexadecimal digits and says nothing about the cube. Nothing else
+is accepted as a file name. Files are private to the user (mode 0600, folders 0700). The
+folders themselves may not be links. Their identity is checked again before each write.
+
+### Documents
+
+Both kinds are version 1. [The codec](../crates/app/src/physical/codec.rs) rejects unknown
+keys, repeated identifiers and every value that the app would not write itself.
+
+| Part of a session | Meaning |
+| --- | --- |
+| `revision` | Grows with each change. Only a copy that went through the stored revision can replace it. |
+| `name`, `profile` | Both empty for a quick session. Of a profile, only the identifier. |
+| `group` | `Active`, `Completed` or `Archived`. Completed means solved. |
+| `scheme` | Six colour names in URFDLB order, as agreed with the learner |
+| `draft` | Its own colour names, the return grip and 54 cells with source, provenance and confidence. Undo steps are not kept. |
+| `solve` | Start, confirmed history, position and the place in the lesson |
+
+A session has a draft, a solve or both. Both occur while a learner enters the stickers again
+to correct a solve. Agreement removes the draft and adds a correction to the history. The colour
+names of the draft count from then on, but only if its stickers show the agreed position. If they
+show the position agreed on before, the lesson only resumes and nothing is recorded. Then call
+`Session::accept_draft` to keep the colour names or `discard_draft` to drop them.
+
+The history is a list of `Turns` with the stage they taught and `Corrected` positions. The
+[journal](../crates/gameplay/src/physical/journal.rs) replays it from the start on every load.
+The stored position and turn count repeat its result and have to match. `lesson` names the
+entry that the plan started from and the next turn in that plan. `protected` does the same for
+the start of the final corner twists. Demonstrations, open instructions, search results and
+tickets have no place in the document.
+
+A newer version is left alone and shown as unsupported. The next version should migrate in
+memory on load and keep the original until the first change, as the save does.
+
+### Returning to a cube
+
+`Session::resume` always starts by comparing. The learner has four answers.
+
+| Answer | Effect |
+| --- | --- |
+| It matches | Continue with the exact next turn |
+| I made more turns | Show the resulting cube for comparison, then record a correction. Turns that the lesson was waiting for move it on. |
+| Scan again | The same with the stickers entered again |
+| New session | Start a session with its own identity. The old one stays. |
+
+The worker rebuilds the plan from where the lesson started and looks for the agreed position
+between the stored place and the end of that step. If it is not there, the lesson starts again
+at the agreed position. That happens after other turns, after an import and if a later version
+plans differently. In the middle of a corner twist it can mean starting over with the white cross.
+
+### Writing
+
+Each confirmed unit is one write of the session. The index follows only when a name, a profile
+or a group changes. The store compares what the index says with what it should say, so a missed
+change is written with the next session, by **retry** or at the next start. After a crash between
+the two files, the session wins.
+
+A lost index is rebuilt from the sessions and their backups. The profiles are only in the index and
+its two backups. If all three are lost, the sessions stay and become independent. `Store::listing`
+tells whether the list of profiles was read, restored or lost. No session has the name of its
+profile, since deleting the profile would then have to change every one of them.
+
+A failed write stays in memory. The next write of that session or **retry** stores the newest
+revision, which contains all earlier ones. `Store::unsaved` tells whether quitting would lose
+something. A session changed by another program blocks only itself. Changing the index, or losing
+the lock or a folder, makes the whole store read-only.
+
+Several copies of a session can exist in memory. Each revision has a random mark there, and a copy
+that did not go through the stored one is `Stale` from then on. Only the caller makes revisions.
+Go on from the session that `clear_history`, `unarchive` or `revert` returns, and resume a running
+lesson from it. If one of them fails, `load` the session, since the change can have happened all the
+same. After `delete_profile` a running lesson goes on as before.
+
+A session that could not be stored even once is not in the index. `revert` gives it up entirely.
+
+A damaged session returns to its newest good backup, usually one turn earlier, and the damaged
+bytes move aside. Without a backup it stays where it is and shows as damaged. All other
+sessions remain available. The next comparison with the real cube covers the missing turn.
+
+| Limit | Value |
+| --- | ---: |
+| Profiles | 32 |
+| Sessions, all groups | 100 |
+| Active sessions | 8 |
+| Confirmed operations in a session | 10,000 |
+| Session or exchange file | 2 MiB |
+
+`Usage::is_nearly_full` reports 90% or the last free place. A full collection refuses the next
+entry and never removes one. Only new sessions and `Store::unarchive` need a free active place. A
+finished cube that has moved again is always kept, even as the ninth. Check `Session::operations`
+before showing a turn, since a confirmed turn beyond the limit could no longer be recorded. The
+size limit cannot be reached before that one.
+
+### Deleting
+
+Every deletion includes the earlier generations of the same data and damaged copies.
+
+| Action | What remains |
+| --- | --- |
+| Delete a session | Nothing but exported files |
+| Clear a history | The cube as it is now and the finished stages. Not possible inside a step, between a correction and the end of its step, or during the final twists. A full history can always be cleared, and the lesson then starts again from the current position. |
+| Delete a profile | Its sessions, which become independent |
+
+The index first says what has to go. If that cannot be written, nothing has happened. From then on
+the deletion of a session or profile is certain, and that of a history once its session has been
+written. A later error only means that some of it is still there. The index keeps three lists until
+no copy is left.
+
+| List | Content |
+| --- | --- |
+| `removing` | Deleted sessions |
+| `clearing` | Sessions with the revision that has no history any more |
+| `forgotten` | Deleted profiles that an earlier copy of the index can still contain |
+
+The status is `Failed` until then. The next write, **retry** or start carries on. A session whose
+file cannot be read waits for the file, and the status does not show that. If the index is damaged
+in the meantime, its backup may not know of the clearing. The old turns then stay in a good copy
+until two newer generations have taken its place, and in a damaged copy until the session is deleted
+or cleared again.
+
+Damaged copies and leftovers always go. That includes damaged indexes put aside earlier, even if they
+are the last place with a lost profile. Of the good copies only those with something deleted go: of a
+session those with more history than its file, of the index those with a deleted name. The index is
+copied first, so it has a backup even if something is locked in Finder and the deletion cannot
+finish. The last earlier generation of a session goes only while its file is good. Folders are never
+touched. The random identifier of a deleted session or profile can stay in other files, so a profile
+saved again with the same identifier gets back the sessions that still have it.
+
+### Exchange files
+
+A `.rubiccube` file contains `format`, `version`, the scheme, the start, the turns and
+corrections, and the final position. It has no names, dates, identifiers, stages or paths.
+An export verifies the new file before replacing an existing one, asks for explicit permission
+to replace it and refuses to write into `physical`. An import replays the history and gets a
+new identity. It carries no achievements over, and its confirmations count as the learner's
+own word. The file does not say where the lesson was. A cube exported inside the final twists can
+start over with the white cross.
+
 ## Verification
 
 Run `cargo test --locked -p rubiccube save::` for storage and migration,
@@ -150,3 +304,14 @@ Run `cargo test --locked -p rubiccube save::` for storage and migration,
 and `cargo test --locked -p rubiccube thousand_save_cycles -- --ignored` for
 the longer save and reopen check. Tests create temporary files and use child
 processes for lock contention and isolated home folders.
+
+`cargo test --locked -p rubiccube physical::` covers the sessions with real cubes. The
+[crash tests](../crates/app/src/physical/tests/crash.rs) kill a child process at every step of
+a write, a recovery, each kind of deletion and a new session, then reopen the folder. A new step in
+`crates/app/src/storage.rs` needs a `Point` to be included. The
+[recovery tests](../crates/app/src/physical/tests/recovery.rs) let each step fail once instead.
+
+`cargo test --release -p rubiccube physical_store_timing -- --ignored --nocapture` prints how
+long the store takes. On the M4 Pro with other work running, one write took 9 ms with 100
+turns and 27 ms with 10,000. Opening 100 sessions of 10,000 turns took 0.4 s. Write and open
+away from the frame loop.

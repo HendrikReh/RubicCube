@@ -46,6 +46,7 @@
         <li><a href="#clock">Solving against the clock</a></li>
         <li><a href="#hints">Getting a hint</a></li>
         <li><a href="#computer">Letting the computer solve</a></li>
+        <li><a href="#my-cube">My Cube</a></li>
         <li><a href="#learn">Learn</a></li>
         <li><a href="#tutorial">Tutorial</a></li>
         <li><a href="#scores">Scores</a></li>
@@ -66,11 +67,11 @@
           <li><strong>Starting position.</strong> Its name, and the turns that lead to it from a solved cube.</li>
           <li><strong>The cube.</strong> Drag a tile to turn its layer.</li>
           <li><strong>The clock.</strong> Your time, the number of moves and what is going on.</li>
-          <li><strong>Tabs.</strong> Play, Learn, Tutorial and Scores.</li>
+          <li><strong>Tabs.</strong> Play, My Cube, Learn, Tutorial and Scores.</li>
           <li><strong>Set up a cube.</strong> A random one or one of twelve patterns.</li>
           <li><strong>Solve it yourself.</strong> Ask for a hint, undo a turn, or switch the inspection time on and off.</li>
           <li><strong>Let the computer solve it.</strong> Two ways, three speeds.</li>
-          <li><strong>Always there.</strong> Sound, About, and a button that brings back the solved cube.</li>
+          <li><strong>Always there.</strong> Sound, About, and a button that brings back the solved cube. My Cube does without that button.</li>
         </ol>
       </section>
 
@@ -150,6 +151,31 @@
         <h3>Pause and step</h3>
         <p>The highlighted turn stays in place until the layer comes to rest. Pause lets that turn finish. Back shows the reverse turn in yellow while the layer moves. The explanation and the lit pieces follow that turn. In Layer by layer the view springs back when you let go, so the face names still match. The counter shows how many moves have finished. Turning the whole cube over leaves that count unchanged.</p>
         <p>Use “Pause”, “Back” and “Forward” below the cube, or <kbd>Space</kbd>, <kbd>←</kbd> and <kbd>→</kbd>. “Slow”, “Normal” and “Fast” set the speed. “Stop” or <kbd>Esc</kbd> hands you the cube as it is, without a clock.</p>
+      </section>
+
+      <section id="my-cube" aria-labelledby="my-cube-title">
+        <h2 id="my-cube-title">My Cube</h2>
+        <p>Here you copy a real cube into the app, one side at a time. Press “Enter a cube”, choose the middle stickers on top and facing you, and press “Enter the stickers”. A cube with other colours fits in too: press “Other colours” and match its six middle stickers.</p>
+        <h3>Enter the stickers</h3>
+        <p>The app tells you how to hold the cube for each side, and the bar above the grid shows which side belongs above it. Choose a colour, then click a sticker or drag across several. Below each colour you see how many are left. “Undo” takes back one sticker at a time. If you copied a side turned, use “Turn left” or “Turn right”.</p>
+        <p>With the keyboard, move with the arrow keys and type the letter of a colour. The next sticker is selected for you.</p>
+        <p>If you know the turns that mixed your cube, press “I know the scramble” and type them instead.</p>
+        <h3>Check them</h3>
+        <p>“Check” finds stickers that cannot be on one cube and marks them with a ring and a question mark. Compare those with your cube first. If you may have copied a side turned, “Look for a turned side” tries all the ways. It only suggests something when a single answer fits, and changes nothing until you agree.</p>
+        <p>A cube that can be solved can still have a wrong sticker. So at the end, compare all six sides and press “Yes, they match”.</p>
+        <h3>Solve it</h3>
+        <p>Now the app shows you one turn at a time and says what it is for. The cube in the picture makes the turn first. Then you make it with yours and press “Done” or <kbd>Space</kbd>. “Show again” or <kbd>R</kbd> repeats the picture. Now and then you turn the whole cube in your hands instead of a layer.</p>
+        <p>Choose how much help you want. “Teach me” explains every turn. “Guide me” shows all turns of a step at once. “Hint” only says what to do next, and you find the turns yourself. Press “I did it” to see how your cube should look then.</p>
+        <p>The solve has seven stages, the same as in Learn and in the tutorial. After each one the app tells you how your cube should look. In the last stage the lower layers get mixed up for a while. They come back with the last corner.</p>
+        <p>“Watch the rest” plays the remaining turns in the picture while your cube waits. “Short way” looks for fewer turns but does not explain them, and there may be an even shorter way. “Back to the lesson” brings the explanations back. “Look back” or <kbd>←</kbd> goes through what you did before.</p>
+        <h3>If your cube looks different</h3>
+        <p>Press “It looks different” or <kbd>H</kbd>. If you know which turns you made, type them. Otherwise enter the stickers again. The app then finds a new way from there.</p>
+        <h3>Introductions</h3>
+        <p>Ten short introductions explain how to hold a cube, what the letters mean and how each stage works. You find them at the end of the first page and with “About this stage” during a solve. You can leave out all of them.</p>
+        <h3>Several cubes</h3>
+        <p>You can leave a cube at any time and go on later, even after you have quit RubicCube. The app then asks you to compare the cube first. If you only look at another tab, the same turn is still waiting when you come back. Give a cube a name to keep its colours and how you hold it. Up to eight cubes can be unfinished.</p>
+        <p>A cube you solve by hand does not count in Scores or in the tutorial.</p>
+        <p>Your solve in Play is safe while you are here. Its clock keeps running, and the computer goes on with its solution.</p>
       </section>
 
       <section id="learn" aria-labelledby="learn-title">
@@ -233,6 +259,33 @@
             <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>One turn back or forward in a solution</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>Cancel setup or stop the computer or the coach</td></tr>
             <tr><td><kbd>⌘ 1</kbd> to <kbd>⌘ 4</kbd></td><td>Play, Learn, Tutorial, Scores</td></tr>
+            <tr><td><kbd>⌘ 5</kbd></td><td>My Cube</td></tr>
+          </tbody>
+        </table>
+        <p>In My Cube the keys enter stickers or guide you through a solve instead of turning layers.</p>
+        <table>
+          <thead><tr><th scope="col">Key in My Cube</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>W</kbd> <kbd>R</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>O</kbd> <kbd>B</kbd></td><td>Enter that colour and go to the next sticker. Other colours have the letter you see on them.</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>Go to another sticker</td></tr>
+            <tr><td><kbd>Shift</kbd> <kbd>←</kbd> or <kbd>→</kbd></td><td>Go to another side</td></tr>
+            <tr><td><kbd>Space</kbd></td><td>Enter the selected colour, or press the selected button</td></tr>
+            <tr><td><kbd>Delete</kbd></td><td>Erase a sticker</td></tr>
+            <tr><td><kbd>T</kbd></td><td>Turn the stickers of this side to the right, with <kbd>Shift</kbd> to the left</td></tr>
+            <tr><td><kbd>⌘ Z</kbd></td><td>Undo, with <kbd>Shift</kbd> redo</td></tr>
+            <tr><td><kbd>Tab</kbd></td><td>Select the next button, with <kbd>Shift</kbd> the one before</td></tr>
+            <tr><td><kbd>Return</kbd></td><td>Press the selected button, or the yellow one if none is selected</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Go back, or pause a solve</td></tr>
+          </tbody>
+        </table>
+        <p>While you solve your cube, these keys do something else:</p>
+        <table>
+          <thead><tr><th scope="col">Key during a solve in My Cube</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Space</kbd> or <kbd>Return</kbd></td><td>You have done the turns on the page, or go on after a stage</td></tr>
+            <tr><td><kbd>R</kbd></td><td>Show the turns again</td></tr>
+            <tr><td><kbd>H</kbd> or <kbd>⌘ Z</kbd></td><td>Your cube looks different</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Look back at what you did, and forward again. In “Watch the rest” one turn back or forward</td></tr>
           </tbody>
         </table>
       </section>

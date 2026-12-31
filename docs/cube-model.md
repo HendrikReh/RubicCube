@@ -38,12 +38,64 @@ Only the compact conversion removes the centre frame.
 flowchart LR
     Notation -->|Parse| Turn
     Gesture -->|Valid release| Turn
+    Grid[54 home colours] -->|Check pieces and reachability| Cube
     Turn -->|Apply| Cube[Spatial cube]
     Cube -->|Read piece transforms| Renderer
     Cube -->|Normalise centres| Compact[Compact coordinates]
     Parts[Permutation and orientation arrays] -->|Validate| Compact
     Compact --> Search
 ```
+
+## Importing physical stickers
+
+Use `Cube::from_facelets(&stickers)` after mapping the six physical colours to
+`Face` identities. Each identity names a **home colour** throughout the scan,
+even if the learner changes their grip. Keep uncertain colours and incomplete
+edits in the acquisition layer. The engine accepts only typed face identities.
+
+Supply exactly 54 stickers in **U R F D L B** order. Look straight at the
+outside of each face. Read left to right, then top to bottom. Hold the
+neighbour in the last column above the face. The back is seen from behind.
+
+| Face | Outward | Right | Down | Top neighbour |
+| --- | --- | --- | --- | --- |
+| U | +Y | +X | +Z | B |
+| R | +X | −Z | −Y | U |
+| F | +Z | +X | −Y | U |
+| D | −Y | +X | −Z | F |
+| L | −X | +Z | −Y | U |
+| B | −Z | −X | −Y | U |
+
+For zero-based row and column, the offset is `9 * face.index() + 3 * row + column`.
+Its spatial cell is outward + (column − 1) × right + (row − 1) × down.
+For example, the upper front right corner occupies offsets 8, 9 and 20.
+The centres at offsets 4, 13, 22, 31, 40 and 49 must describe one of the
+24 proper rotations. A 180° roll around the front axis keeps F in front,
+places D on top and moves R to the left.
+
+The [constructor](../crates/cube/src/spatial/facelets.rs) reads the slots
+in the fixed centre frame while projecting their sticker offsets into the
+original grids. Each sticker fixes one signed row in the piece rotation.
+For an edge, the cross product supplies the third row. A reflected corner
+cannot form a proper rotation. Once every piece appears exactly once,
+the compact validator checks the orientation sums and permutation parity.
+The constructor restores the hold and compares every sticker before returning.
+
+`FaceletError` distinguishes a wrong length, an overrepresented home colour,
+inconsistent centres, an impossible or duplicate piece, unreachable compact
+coordinates and a failed final comparison. Offsets refer to the supplied
+grids. For global errors they identify pieces with nonzero orientation or
+a displaced position. The actual transcription mistake may lie elsewhere.
+For example, if two edges are flipped and one is entered as unflipped,
+the remaining visible flip is on the correctly entered edge. Never use
+these offsets alone to repair a grid. A legal scramble can also be wrong,
+so compare the model with the real cube before starting a lesson.
+
+A plain centre does not show rotation about its own normal. The importer
+assigns it the frame rotation. Compare `facelets()`, `orientation()` and
+`CubieCube::from_cube` for round trips. Raw `Cube` equality includes hidden
+centre spin. The [fixed grids](../crates/cube/tests/facelets.rs) and
+[generated checks](testing.md#physical-sticker-import) exercise this boundary.
 
 ## Compact coordinates
 

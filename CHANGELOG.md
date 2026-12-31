@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- My Cube shows you how to solve your real cube. Teach me explains one turn at a time, Guide me a whole step, and Hint leaves the turns to you. Nothing counts before you press Done. You can pause at any time, look back, watch the rest first, follow a short way, or say that your cube looks different.
+- Ten short introductions in My Cube, for the cube in your hands. After every stage the app tells you what your cube should look like.
+- My Cube keeps your cubes when you quit. A solve goes on at the exact next turn after you have compared the cube once more. Each cube has its own file with two earlier generations, and a damaged one leaves the others and the scores alone.
+- An explained solve no longer fails when the cube was left inside a round of twisting the last corners.
+- My Cube is a new tab between Play and Learn. Copy the stickers of a real cube with the mouse or the keyboard, get help with stickers that cannot be right, and compare the result with your cube. ⌘ 5 opens it, and the other shortcuts stay as they were.
+
 - The panel keeps unrelated widgets and scroll position when settings change. Scores refresh when the selected board gets a result.
 - Moving between displays with different pixel densities keeps the full panel width beside the cube.
 - Fast Shift and Command shortcuts now follow key order even when released in the same frame. Releasing and pressing again quickly no longer leaves a layer stuck.

@@ -1,14 +1,23 @@
 //! The 2D side: panel, timer, the turns being made and the About dialog.
 
 mod about;
+mod arrow;
 mod hud;
+pub mod my_cube;
 mod panel;
 mod widgets;
 
 pub use about::Facts;
+pub use widgets::Style;
 #[cfg(test)]
 pub(crate) use {
     hud::{Chips, spawn as spawn_hud, update_strip},
+    my_cube::{
+        Sticker, paint,
+        stand_in::{
+            centre as stand_in_centre, panel as stand_in_panel, sticker as stand_in_sticker,
+        },
+    },
     panel::{rebuild, spawn as spawn_panel},
     widgets::activate,
 };
@@ -46,9 +55,13 @@ impl Plugin for UiPlugin {
             .add_observer(widgets::scroll)
             .add_systems(
                 Startup,
-                (load_font, camera, hud::spawn, panel::spawn, about::prepare).chain(),
+                (load_font, arrow::prepare, camera, hud::spawn, panel::spawn, about::prepare)
+                    .chain(),
             )
-            .add_systems(Update, widgets::send_scroll.in_set(crate::frame::Frame::Pointer))
+            .add_systems(
+                Update,
+                (widgets::send_scroll, my_cube::paint).in_set(crate::frame::Frame::Pointer),
+            )
             .configure_sets(
                 PostUpdate,
                 ProjectUi
@@ -64,13 +77,15 @@ impl Plugin for UiPlugin {
                     panel::rebuild,
                     about::toggle,
                     (hud::update_strip, hud::update_timer, hud::update_labels).chain(),
+                    hud::show_my_cube,
                 )
                     .in_set(ProjectUi),
             )
             .add_systems(PostUpdate, widgets::paint.after(ProjectUi))
             .add_systems(
                 PostUpdate,
-                hud::report_size.after(bevy::ui::UiSystems::Layout).after(crate::scene::PlaceScene),
+                (hud::report_size.after(crate::scene::PlaceScene), my_cube::reveal_focus)
+                    .after(bevy::ui::UiSystems::Layout),
             );
     }
 }

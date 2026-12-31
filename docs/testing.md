@@ -118,6 +118,72 @@ seed file when writable. Keep that line with the fix. On a read-only checkout,
 copy the printed line without the `RUBIC_SEED=` prefix. The notation after
 `#` remains useful if the generator changes.
 
+## Physical sticker import
+
+Run `just test-engine-local` for the fixed outside-view grids, typed error
+locations, all 720 solid-face arrangements, 29,160 distinct-colour sticker
+swaps on solved holds, both solution methods across 24 grips and the
+144-case smoke test.
+The [full corpus](../crates/cube/examples/facelet_check.rs) runs headlessly
+with a worktree-local Cargo target. It reads no saved games or camera data.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target"
+cargo run --locked --release -p cube --example facelet_check -- 42
+cargo run --locked --release -p cube --example facelet_check -- 42 100003
+```
+
+The first command runs all cases. The second replays one by decimal seed
+and zero-based index. Cases 0–99,999 compare all 54 stickers, the centre
+frame and compact coordinates with a legal source after 40 seeded moves.
+Each case uses the seed plus its index with wrapping arithmetic. All six
+layer selections are eligible. Cycling through the 24 holds guarantees
+coverage even when a scramble moves the centres.
+
+Cases 100,000–109,999 introduce one known fault per scrambled cube. The five
+faults are a flipped edge, twisted corner, reflected corner, exchanged pair
+of edges and reflected centre frame. Each preserves the colour inventory
+and covers all holds. An arbitrary sticker shuffle would not guarantee an
+impossible cube. The runner reports the seed and index on failure.
+
+## Physical acquisition and teaching
+
+Run [the physical checks](physical.md#local-checks) for acquisition, diagnosis
+and confirmation, plus the portable handoff from a manually entered grid to
+a complete lesson. This path uses no application save or device.
+
+The [journal tests](../crates/gameplay/tests/physical_journal.rs) restart a lesson
+after every confirmed unit. [Storing sessions](persistence.md#verification) adds real files,
+killed processes, failed writes and damaged or hostile documents.
+
+## My Cube
+
+Run `cargo test --locked -p rubiccube -- my_cube layout`. The [model tests](../crates/app/src/my_cube/tests.rs)
+cover the pages, conflicts, corrections and confirmation. In the
+[learner tests](../crates/app/src/my_cube/tests/learner.rs) somebody with a real
+cube presses anything, makes wrong turns and still has to reach a solved cube, in
+all 24 grips and with random colours. The
+[frame tests](../crates/app/src/game/tests/my_cube.rs) send real keyboard and
+pointer events next to a live solve and compare the 54 stickers from typing,
+clicking and dragging. The [layout tests](../crates/app/src/game/tests/layout.rs)
+use Bevy's own layout, text and picking without a window, for what depends on
+where things are. The scripted suite runs in the real window at both
+scales. It enters, corrects and confirms a cube from the keyboard at
+1280 × 820, then clicks, drags, undoes and clears at 960 × 640. Its
+`stickers` lines fail the run when an entry goes wrong. The suite `my-cube-solve`
+goes through every page of a solve. The layout tests run both suites without a
+window as well and check which page each picture would show.
+
+```sh
+cargo build --locked -p rubiccube --features script
+python3 scripts/visual_refs.py capture --suite my-cube --app target/debug/rubiccube --out target/my-cube
+python3 scripts/visual_refs.py capture --suite my-cube-solve --app target/debug/rubiccube --out target/my-cube-solve
+```
+
+The steps of [entering](../art/screenshots/my-cube.txt) and
+[solving](../art/screenshots/my-cube-solve.txt) have no archived references. Look
+at the pictures, and compare two captures with the same suite name.
+
 ## Deterministic visual references
 
 The [reference frames](../art/references) capture the application at
@@ -153,6 +219,7 @@ Investigate and inspect changes before accepting a new baseline. For an
 approved refresh, encode each PNG using `cwebp -lossless -exact -m 3` and
 compare the resulting WebP directory with the source captures again.
 
+The archive predates the My Cube tab, so the tab bar differs in every frame.
 The archived playback image at each scale shows the pre-migration cursor.
 At the scripted capture point the fifth turn, U′, is still moving. With
 settlement-based playback the counter reads “Turn 4 of 8” and U′ stays
@@ -215,8 +282,8 @@ Compare like platforms, toolchains and features. The [90% goal](decisions/0012-q
 applies separately to each component. Percentages are informational.
 Test failures, missing required scenarios and empty reports fail the check.
 
-* **Portable** runs default-feature unit and integration tests in cube and
-  gameplay. It measures their respective `src` trees. It requires the
+* **Portable** runs default-feature unit and integration tests in cube,
+  acquisition and gameplay. It measures their respective `src` trees. It requires the
   [transition matrix](#gameplay-transitions) and generated transitions to
   pass, clearing single-trace and seed overrides.
 * **Persistence** runs the default app test binary on macOS, measuring

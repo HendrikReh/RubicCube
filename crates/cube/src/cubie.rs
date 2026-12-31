@@ -6,11 +6,11 @@ use crate::turn::Turn;
 use std::sync::LazyLock;
 
 /// Faces touched by each corner slot: the U/D face first, then clockwise.
-const CORNERS: [[Face; 3]; 8] =
+pub(crate) const CORNERS: [[Face; 3]; 8] =
     [[U, R, F], [U, F, L], [U, L, B], [U, B, R], [D, F, R], [D, L, F], [D, B, L], [D, R, B]];
 
 /// Faces touched by each edge slot. The last four form the middle (E) slice.
-const EDGES: [[Face; 2]; 12] = [
+pub(crate) const EDGES: [[Face; 2]; 12] = [
     [U, R],
     [U, F],
     [U, L],

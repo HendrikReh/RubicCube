@@ -1,7 +1,7 @@
 //! Shared between the window and headless replays. Only the pointer needs a
 //! projected camera and a cube mesh, so install its adapter separately.
 
-use crate::{actions, coach, game, input, puzzle, sound, view};
+use crate::{actions, coach, game, input, my_cube, puzzle, sound, view};
 use bevy::prelude::*;
 
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -58,6 +58,7 @@ impl Plugin for FramePlugin {
             coach::CoachPlugin,
             puzzle::AnimationPlugin,
             view::ViewPlugin,
+            my_cube::MyCubePlugin,
         ));
     }
 }

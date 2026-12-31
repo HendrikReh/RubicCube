@@ -23,7 +23,7 @@ pub use cubie::{CubieCube, InvalidState};
 pub use geometry::{Axis, Face, InvalidRotation, Rot, Vec3i, cell_of};
 pub use patterns::Pattern;
 pub use solver::{Limits, Solution, Solver};
-pub use spatial::{Cube, Cubie};
+pub use spatial::{Cube, Cubie, FaceletError};
 pub use turn::{
     InvalidLayers, Layers, ParseTurnError, Turn, format_sequence, inverse_sequence, move_count,
     parse_sequence,

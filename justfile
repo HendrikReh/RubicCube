@@ -24,6 +24,9 @@ test:
 test-engine:
     cargo test --locked -p cube
 
+test-acquisition:
+    cargo test --locked -p acquisition
+
 test-gameplay:
     cargo test --locked -p gameplay
 
@@ -74,6 +77,10 @@ test-local:
 [group('local')]
 test-engine-local:
     CARGO_TARGET_DIR={{quote(local)}} just test-engine
+
+[group('local')]
+test-acquisition-local:
+    CARGO_TARGET_DIR={{quote(local)}} just test-acquisition
 
 [group('local')]
 test-gameplay-local:

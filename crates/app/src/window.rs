@@ -1,6 +1,6 @@
 //! Window creation, platform lifecycle and the idle update policy.
 
-use crate::{frame::Frame, game, input, puzzle, view};
+use crate::{frame::Frame, game, input, my_cube, puzzle, view};
 use bevy::prelude::*;
 #[cfg(target_os = "macos")]
 use bevy::window::RawHandleWrapper;
@@ -34,7 +34,7 @@ pub struct LifecyclePlugin;
 
 impl Plugin for LifecyclePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, save_power.in_set(Frame::Presentation));
+        app.add_systems(Update, save_power.in_set(Frame::Presentation).after(my_cube::present));
         #[cfg(target_os = "macos")]
         app.add_systems(PreUpdate, crate::timing::mac::sample).add_systems(Update, keep_window);
     }
@@ -49,6 +49,12 @@ fn save_power(
     hand: Res<input::Hand>,
     game: Res<game::Game>,
     jobs: Res<game::Jobs>,
+    (search, planner, shelf, projector): (
+        Res<my_cube::Search>,
+        Res<my_cube::Planner>,
+        Res<my_cube::Shelf>,
+        Res<my_cube::Projector>,
+    ),
     mut settings: ResMut<WinitSettings>,
     mut last_busy: Local<Duration>,
 ) {
@@ -58,6 +64,10 @@ fn save_power(
         || game.clock_runs()
         || matches!(game.phase(), game::Phase::Inspecting { .. } | game::Phase::Preparing)
         || jobs.is_busy()
+        || search.is_busy()
+        || planner.is_busy()
+        || shelf.is_busy()
+        || projector.is_running()
         || game.session.playing()
         // Give meshes, fonts and shaders time to load.
         || time.elapsed() < Duration::from_secs(4);

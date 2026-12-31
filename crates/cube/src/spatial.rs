@@ -3,6 +3,22 @@
 use crate::geometry::{Face, Rot, Vec3i, cell_of};
 use crate::turn::Turn;
 
+mod facelets;
+pub use facelets::FaceletError;
+
+/// Directions of increasing column and row, as seen from outside.
+fn net_axes(face: Face) -> (Face, Face) {
+    use Face::*;
+    match face {
+        U => (R, F),
+        R => (B, D),
+        F => (R, D),
+        D => (R, B),
+        L => (F, D),
+        B => (L, D),
+    }
+}
+
 /// One small cube. Its stickers are on the faces its home cell touches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cubie {
@@ -128,15 +144,8 @@ impl Cube {
     }
 
     fn sticker(&self, face: Face, row: usize, col: usize) -> Face {
-        // Directions of increasing column and row for each face of the net.
-        let (right, down): (Vec3i, Vec3i) = match face {
-            Face::U => ([1, 0, 0], [0, 0, 1]),
-            Face::R => ([0, 0, -1], [0, -1, 0]),
-            Face::F => ([1, 0, 0], [0, -1, 0]),
-            Face::D => ([1, 0, 0], [0, 0, -1]),
-            Face::L => ([0, 0, 1], [0, -1, 0]),
-            Face::B => ([-1, 0, 0], [0, -1, 0]),
-        };
+        let (right, down) = net_axes(face);
+        let (right, down) = (right.normal(), down.normal());
         let n = face.normal();
         let (r, c) = (row as i8 - 1, col as i8 - 1);
         let cell = std::array::from_fn(|k| n[k] + right[k] * c + down[k] * r);

@@ -1,0 +1,15 @@
+[package]
+name = "acquisition"
+description = "Portable sticker drafts, orientation and validation for physical cubes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+cube = { path = "../cube" }
+
+[lints]
+workspace = true

@@ -4,6 +4,7 @@ use crate::actions::{Screen, Tab};
 use crate::coach::{Coach, Finished, Mode};
 use crate::game::{Game, Outcome, Phase, Setup};
 use crate::lessons::{Block, Pieces, TopicId};
+use crate::my_cube::{self, Workspace};
 use crate::playback::Playback;
 use crate::puzzle::Puzzle;
 use crate::save::{Save, Speed};
@@ -16,6 +17,7 @@ use gameplay::{Achievement, BoardId, ChapterId, Scores, Unit};
 #[derive(PartialEq)]
 pub(super) enum Page {
     Play(Play),
+    MyCube(my_cube::Page),
     Tutorial(Tutorial),
     Learn(Learn),
     Scores(ScorePage),
@@ -192,8 +194,10 @@ impl Page {
         playback: &Playback,
         puzzle: &Puzzle,
         save: &Save,
+        workspace: &Workspace,
     ) -> Self {
         match screen.tab {
+            Tab::MyCube => return Self::MyCube(my_cube::Page::new(workspace)),
             Tab::Learn => return Self::Learn(Learn::new(screen, save)),
             Tab::Scores => return Self::Scores(ScorePage::new(screen.board, save)),
             Tab::Play | Tab::Tutorial => {}
@@ -262,6 +266,7 @@ impl Page {
                     && a.coach.as_ref().map(CoachCard::goal)
                         == b.coach.as_ref().map(CoachCard::goal)
             }
+            (Self::MyCube(a), Self::MyCube(b)) => a.location == b.location,
             (Self::Learn(a), Self::Learn(b)) => a.topic == b.topic,
             (Self::Scores(a), Self::Scores(b)) => a.board == b.board,
             _ => false,

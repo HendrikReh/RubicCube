@@ -111,12 +111,14 @@ pub fn validate_plan(cube: &Cube, steps: &[Step]) -> Result<(), SolveError> {
             || step.focus.iter().any(|&cell| cube.cubie_at(cell).is_none())
             || step.turns.iter().skip_while(|t| t.is_whole_cube()).any(|t| t.is_whole_cube())
             || previous.is_some_and(|s| s > step.stage)
-            // A twisting round can temporarily disturb earlier layers. Within a
-            // stage use the planner's own completion test, not the first gap.
-            || if previous == Some(step.stage) {
-                is_done(&yellow_up(&trial), step.stage)
-            } else {
-                current_stage(&trial) != Some(step.stage)
+            || match previous {
+                None => current_stage(&trial) != Some(step.stage),
+                // A twisting round can temporarily disturb earlier layers. Within a
+                // stage use the planner's own completion test, not the first gap.
+                Some(stage) if stage == step.stage => is_done(&yellow_up(&trial), stage),
+                // Building the layers can pass a position that looks like a twist
+                // in progress. The plan has chosen its way by then.
+                Some(_) => first_gap(&yellow_up(&trial)) != Some(step.stage),
             }
         {
             return Err(SolveError::InvalidPlan);
@@ -136,7 +138,11 @@ pub fn current_stage(cube: &Cube) -> Option<Stage> {
     if twisting_from(&cube).is_some() {
         return Some(Stage::TwistCorners);
     }
-    Stage::ALL.into_iter().find(|&stage| !is_done(&cube, stage))
+    first_gap(&cube)
+}
+
+fn first_gap(cube: &Cube) -> Option<Stage> {
+    Stage::ALL.into_iter().find(|&stage| !is_done(cube, stage))
 }
 
 /// Recognises a cube in the middle of the last stage.

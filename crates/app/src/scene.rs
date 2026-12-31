@@ -1,6 +1,7 @@
 //! The 3D side: studio, camera, lights and the cube's meshes.
 
-use crate::puzzle::Puzzle;
+use crate::my_cube::{Swatch, sticker_index};
+use crate::puzzle::{Puzzle, axis_vector};
 use crate::theme;
 use crate::view::View;
 use bevy::asset::{RenderAssetUsages, embedded_asset, load_embedded_asset};
@@ -19,7 +20,7 @@ use bevy::render::sync_world::SyncToRenderWorld;
 use bevy::render::view::Tonemapping;
 use bevy::render::{Render, RenderApp, RenderSystems};
 use bevy::window::PrimaryWindow;
-use cube::{Cube, Face, Rot, Vec3i};
+use cube::{Cube, Face, Rot, Turn, Vec3i};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -88,6 +89,60 @@ impl Highlight {
     }
 }
 
+/// Stickers to show in place of the puzzle, which keeps its own. They may be
+/// incomplete or impossible, so there is no cube they could belong to.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct Preview {
+    stickers: Option<[Sticker; 54]>,
+    turning: Option<Turning>,
+}
+
+/// A turn on its way from the position in the picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turning {
+    pub turn: Turn,
+    /// From 0 to 1.
+    pub done: f32,
+}
+
+impl Turning {
+    /// Where that takes a piece in this cell.
+    fn rotation(self, cell: Vec3i) -> Quat {
+        let axis = self.turn.axis();
+        if !self.turn.contains_layer(cell[axis.index()]) {
+            return Quat::IDENTITY;
+        }
+        let angle = f32::from(self.turn.quarters()) * std::f32::consts::FRAC_PI_2 * self.done;
+        Quat::from_axis_angle(axis_vector(axis), angle)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sticker {
+    pub swatch: Option<Swatch>,
+    pub dimmed: bool,
+}
+
+impl Preview {
+    pub fn new(stickers: [Sticker; 54]) -> Self {
+        Self { stickers: Some(stickers), turning: None }
+    }
+
+    pub fn moving(stickers: [Sticker; 54], turning: Option<Turning>) -> Self {
+        Self { stickers: Some(stickers), turning }
+    }
+
+    #[cfg(test)]
+    pub fn stickers(&self) -> Option<&[Sticker; 54]> {
+        self.stickers.as_ref()
+    }
+
+    #[cfg(test)]
+    pub fn turning(&self) -> Option<Turning> {
+        self.turning
+    }
+}
+
 #[derive(Component)]
 pub struct CubeRoot;
 
@@ -107,6 +162,18 @@ struct Tile {
 struct TileMaterials {
     normal: [Handle<StandardMaterial>; 6],
     dimmed: [Handle<StandardMaterial>; 6],
+    /// In the order of [Swatch::ALL], normal and dimmed.
+    swatches: [[Handle<StandardMaterial>; Swatch::ALL.len()]; 2],
+    unknown: Handle<StandardMaterial>,
+}
+
+impl TileMaterials {
+    fn sticker(&self, sticker: Sticker) -> &Handle<StandardMaterial> {
+        match sticker.swatch {
+            Some(swatch) => &self.swatches[usize::from(sticker.dimmed)][swatch as usize],
+            None => &self.unknown,
+        }
+    }
 }
 
 fn setup(
@@ -138,7 +205,12 @@ fn setup(
         })
     };
     let normal = Face::ALL.map(|f| tile_material(theme::sticker(f)));
-    let dimmed = Face::ALL.map(|f| tile_material(theme::sticker_dimmed(f)));
+    let dimmed = Face::ALL.map(|f| tile_material(theme::dimmed(theme::sticker(f))));
+    let swatches = [
+        Swatch::ALL.map(|s| tile_material(s.color())),
+        Swatch::ALL.map(|s| tile_material(theme::dimmed(s.color()))),
+    ];
+    let unknown = tile_material(theme::UNKNOWN);
 
     commands.spawn((CubeRoot, Transform::default(), Visibility::default())).with_children(|root| {
         root.spawn((Mesh3d(core), MeshMaterial3d(plastic.clone()), NotShadowReceiver));
@@ -172,7 +244,7 @@ fn setup(
             });
         }
     });
-    commands.insert_resource(TileMaterials { normal, dimmed });
+    commands.insert_resource(TileMaterials { normal, dimmed, swatches, unknown });
 
     // Light from the surroundings would show faint bands on something this large
     // and plain. Full occlusion keeps it off, and an even glow stands in for it.
@@ -332,6 +404,7 @@ fn fit_viewport(
 
 fn place_cube(
     puzzle: Res<Puzzle>,
+    preview: Res<Preview>,
     view: Res<View>,
     mut root: Single<&mut Transform, (With<CubeRoot>, Without<CubieView>, Without<MainCamera>)>,
     mut camera: Single<&mut Transform, (With<MainCamera>, Without<CubieView>)>,
@@ -341,11 +414,19 @@ fn place_cube(
         root.rotation = view.rotation();
         camera.translation = Vec3::new(0.0, -view.lift, view.distance);
     }
-    if !puzzle.is_changed() {
+    if !(puzzle.is_changed() || preview.is_changed()) {
         return;
     }
     for (CubieView(index), mut transform) in &mut cubies {
         let cubie = &puzzle.cube.cubies()[*index];
+        if preview.stickers.is_some() {
+            // Every piece at home. Only the colours tell the position.
+            let cell = cubie.home();
+            let turning = preview.turning.map_or(Quat::IDENTITY, |turning| turning.rotation(cell));
+            let at = Transform::from_translation(turning * vec3(cell)).with_rotation(turning);
+            transform.set_if_neq(at);
+            continue;
+        }
         let position = cubie.position();
         let turning = match puzzle.active() {
             Some(active) if active.contains(position) => active.rotation(),
@@ -363,13 +444,19 @@ fn place_cube(
 
 fn apply_highlight(
     highlight: Res<Highlight>,
+    preview: Res<Preview>,
     materials: Res<TileMaterials>,
     mut tiles: Query<(&Tile, &mut MeshMaterial3d<StandardMaterial>)>,
 ) {
-    if !highlight.is_changed() {
+    if !(highlight.is_changed() || preview.is_changed()) {
         return;
     }
     for (tile, mut material) in &mut tiles {
+        if let Some(stickers) = &preview.stickers {
+            let sticker = stickers[sticker_index(tile.color, tile.home)];
+            material.set_if_neq(MeshMaterial3d(materials.sticker(sticker).clone()));
+            continue;
+        }
         let shown = highlight.0.as_ref().is_none_or(|set| set.contains(&tile.home));
         let set = if shown { &materials.normal } else { &materials.dimmed };
         material.set_if_neq(MeshMaterial3d(set[tile.color.index()].clone()));

@@ -4,8 +4,13 @@ The [workspace decision](decisions/0002-workspace.md) keeps the dependency
 direction simple. The app owns the window, Bevy schedules, rendering, input,
 sound, task execution and save writer. [Gameplay](gameplay.md) owns the rules
 for accepting a command, advancing a session, coaching and scoring.
-[Cube](cube-model.md) owns positions, turns and algorithms. Both libraries
-run without a renderer or a window.
+[Cube](cube-model.md) owns positions, turns and algorithms. The
+[physical cube libraries](physical.md) keep editable sticker observations
+in acquisition and confirmed teaching in gameplay. The app edits them in
+[My Cube](ui.md#my-cube), apart from the live puzzle, guides the learner through
+the solve there, and [stores each session](persistence.md) beside the save. Each
+library depends on cube alone at runtime. A test-only dependency exercises the handoff.
+These libraries run without a renderer or a window.
 
 ## A frame
 
@@ -37,6 +42,7 @@ flowchart TD
 | SessionPlugin | Owns the session adapter, worker handles and playback plan. Poll after commands so Stop can invalidate a result that is already waiting. Start acknowledgements precede settlement even on a long frame. |
 | AnimationPlugin | Owns the puzzle, interpolation speed and motion messages. Spend leftover frame time on the next queued turn. Detached motions can settle visually without publishing a finish to a new session. |
 | CoachPlugin | Can propose a demonstration before motion. Observes the ordered finishes after the session and plans the next step only at rest. |
+| MyCubePlugin | Owns the workspace of physical cubes, the background diagnosis and the preview for the scene. It never reads or writes the puzzle. Edits arrive through CommandPlugin like any other action. |
 | ViewPlugin | Chooses the teaching home before easing. Rename a free, idle cube and playback in the same coordinate system before choosing highlights. |
 
 Order systems within a stage only when they depend on each other. Put new

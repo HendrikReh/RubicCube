@@ -78,6 +78,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "acquisition"
+version = "0.1.0"
+dependencies = [
+ "cube",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2623,6 +2630,7 @@ dependencies = [
 name = "gameplay"
 version = "0.1.0"
 dependencies = [
+ "acquisition",
  "cube",
  "fastrand",
 ]
@@ -3611,6 +3619,7 @@ checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
  "objc2 0.6.5",
+ "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
 ]
@@ -4378,6 +4387,7 @@ dependencies = [
 name = "rubiccube"
 version = "0.1.0"
 dependencies = [
+ "acquisition",
  "bevy",
  "cube",
  "fastrand",

@@ -5,6 +5,7 @@ use crate::actions::{Action, Screen, Tab};
 use crate::coach::Coach;
 use crate::frame::Frame;
 use crate::game::{Game, Setup};
+use crate::my_cube::{self, Workspace};
 use crate::puzzle::{Puzzle, axis_vector};
 use crate::scene::{CubeRoot, MainCamera};
 use crate::view::View;
@@ -42,6 +43,7 @@ fn shortcuts(
     held: Res<ButtonInput<KeyCode>>,
     mut modifiers: Local<[bool; 4]>,
     screen: Res<Screen>,
+    workspace: Res<Workspace>,
     mut actions: MessageWriter<Action>,
 ) {
     const MODIFIERS: [KeyCode; 4] =
@@ -56,18 +58,42 @@ fn shortcuts(
         let [left_shift, right_shift, left_command, right_command] = *modifiers;
         let shift = left_shift || right_shift;
         let command = left_command || right_command;
-        if key.state != ButtonState::Pressed || key.repeat {
+        if key.state != ButtonState::Pressed {
+            continue;
+        }
+        let tab = match &key.logical_key {
+            Key::Character(c) if command => match c.as_str() {
+                "1" => Some(Tab::Play),
+                "2" => Some(Tab::Learn),
+                "3" => Some(Tab::Tutorial),
+                "4" => Some(Tab::Scores),
+                "5" => Some(Tab::MyCube),
+                _ => None,
+            },
+            _ => None,
+        };
+        if screen.tab == Tab::MyCube && !screen.about && tab.is_none() {
+            let press = my_cube::Press {
+                key: &key.logical_key,
+                text: key.text.as_deref(),
+                shift,
+                command,
+                repeat: key.repeat,
+            };
+            my_cube::translate(&workspace, &press, |action| {
+                actions.write(action);
+            });
+            continue;
+        }
+        if key.repeat {
             continue;
         }
         let action = match &key.logical_key {
             Key::Escape | Key::Enter if screen.about => Action::About(false),
             _ if screen.about => continue,
-            Key::Character(c) if command => match c.to_lowercase().as_str() {
-                "z" => Action::Undo,
-                "1" => Action::Tab(Tab::Play),
-                "2" => Action::Tab(Tab::Learn),
-                "3" => Action::Tab(Tab::Tutorial),
-                "4" => Action::Tab(Tab::Scores),
+            Key::Character(c) if command => match (tab, c.to_lowercase().as_str()) {
+                (Some(tab), _) => Action::Tab(tab),
+                (None, "z") => Action::Undo,
                 _ => continue,
             },
             Key::Character(c) => match c.to_lowercase().as_str() {
@@ -194,7 +220,9 @@ fn pointer(
                 .ok()
                 .and_then(|ray| hit_cube(ray, &root));
             *hand = match hit {
-                Some((point, normal, cell)) if game.accepts_turns(&coach) => {
+                Some((point, normal, cell))
+                    if game.accepts_turns(&coach) && screen.tab != Tab::MyCube =>
+                {
                     Hand::OnSticker { start: cursor, point, normal, cell }
                 }
                 _ => Hand::LookingAround { last: cursor },
@@ -209,7 +237,12 @@ fn pointer(
             let moved = cursor - *last;
             if moved != Vec2::ZERO {
                 *last = cursor;
+                let travelled = view.travelled;
                 view.orbit(moved);
+                if screen.tab == Tab::MyCube {
+                    // The tutorial asks to look at the puzzle, not at this.
+                    view.travelled = travelled;
+                }
             }
         }
         Hand::OnSticker { start, point, normal, cell } => {

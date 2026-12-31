@@ -93,6 +93,25 @@ fn check(turns: &[Turn]) -> Result<(), &'static str> {
 }
 
 #[test]
+fn imported_positions_support_both_methods_in_every_hold() {
+    use cube::{Cancellation, Limits, Solver, method};
+
+    let solver = Solver::new();
+    let cancel = Cancellation::default();
+    let source = Cube::from_sequence(&parse_sequence("M Rw F' B U2 L").unwrap());
+    for frame in FRAMES.iter() {
+        let held = source.reoriented(frame);
+        let imported = Cube::from_facelets(&held.facelets()).unwrap();
+        assert_eq!(imported.orientation(), held.orientation());
+        assert_eq!(CubieCube::from_cube(&imported), CubieCube::from_cube(&held));
+        let short = solver.solve(&imported, Limits::default(), &cancel).unwrap();
+        short.validate(&held).unwrap();
+        let steps = method::plan(&imported, &cancel).unwrap();
+        method::validate_plan(&held, &steps).unwrap();
+    }
+}
+
+#[test]
 fn patterns_are_distinct_and_reversible_in_every_frame() {
     let mut seen = Vec::new();
     for pattern in patterns::PATTERNS {

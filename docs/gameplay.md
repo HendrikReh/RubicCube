@@ -5,6 +5,10 @@ clock dependency. The Bevy adapter in [game.rs](../crates/app/src/game.rs)
 supplies monotonic time and executes asynchronous work. The app owns the
 camera, interpolation, input, sound and the persisted score format.
 
+[Physical coaching](physical.md#teach-from-the-confirmed-position) uses its own
+commands and checkpoints. The virtual session and score rules below remain
+independent of a learner's real cube.
+
 ## Identifiers
 
 [BoardId and ChapterId](../crates/gameplay/src/lib.rs) validate keys at the
