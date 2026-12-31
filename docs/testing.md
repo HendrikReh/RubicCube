@@ -191,3 +191,63 @@ Each command advances the injected clock by 17 ms except `Expire`, which
 advances it by 16 seconds. `Start` reports a committed layer movement,
 `Player` or `Move` reports settlement, `Orient` reports a frame change, and `Finish` supplies a solved cube.
 Use `Unsolved` to challenge the completion guard.
+
+## Line coverage
+
+Use `rustup component add llvm-tools-preview` for the active toolchain or
+provide matching `llvm-cov` and `llvm-profdata` on PATH. The runner also
+recognises Homebrew's versioned LLVM on Apple silicon. From the workspace
+root run `just coverage-local`, or select a suite with
+`just coverage-local portable` or `just coverage-local persistence`.
+Equivalent commands with a checkout-specific target directory are
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target"
+python3 scripts/coverage.py portable
+python3 scripts/coverage.py persistence
+```
+
+[The runner](../scripts/coverage.py) instruments workspace crates only. Each
+suite gets a fresh profile directory. It merges the current test executables
+and prints hit and total line counts. Per-file counts go to
+`target/coverage/portable.json` and `target/coverage/persistence.json`.
+Compare like platforms, toolchains and features. The [90% goal](decisions/0012-quality.md)
+applies separately to each component. Percentages are informational.
+Test failures, missing required scenarios and empty reports fail the check.
+
+* **Portable** runs default-feature unit and integration tests in cube and
+  gameplay. It measures their respective `src` trees. It requires the
+  [transition matrix](#gameplay-transitions) and generated transitions to
+  pass, clearing single-trace and seed overrides.
+* **Persistence** runs the default app test binary on macOS, measuring
+  `save.rs` and the save implementation directory. The run also requires
+  a passing test for each original defect in queued chapter completion,
+  empty demos, interrupted mixes, solver orientation, hint eligibility,
+  superseded setup jobs, Undo ordering and preserving an unreadable save.
+  Update the required names alongside any intentional test renames.
+
+The line count uses LLVM's executable lines. It excludes dependencies,
+standalone test targets, save regression fixtures, top-level `mod tests`
+blocks and standalone top-level `#[test]` functions. Small test-only helpers
+inside production modules can still count. Doctests, ignored stress tests,
+feature-only code, the graphical shell and release builds are outside these
+measurements. Run [routine checks](../CONTRIBUTING.md#local-development)
+separately. Inspect uncovered paths before setting any minimum percentage.
+
+### First local coverage report
+
+On the Mac16,11 with Rust 1.100.1 and LLVM 23.1.8, the Milestone 9
+default-feature suites produced the following line counts.
+
+| Scope | Covered | Executable | Coverage |
+| --- | ---: | ---: | ---: |
+| Cube | 1,454 | 1,505 | 96.61% |
+| Gameplay | 1,056 | 1,224 | 86.27% |
+| Persistence | 477 | 489 | 97.55% |
+
+The 15 × 24 matrix and the 100,000 generated commands passed, as did
+all eight required app regressions. These checks cover named session
+transitions and failure cases. They do not exhaust all command payloads.
+Gameplay is 3.73 percentage points below the goal. The largest remaining
+gaps are in coaching (48 lines), session (38) and commands (37).
+`RubicCube-7vl.11.10` tracks targeted portable tests before a coverage gate.

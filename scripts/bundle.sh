@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "${0:A:h}/.."
 
-cargo build --release -p rubiccube
+cargo build --locked --release -p rubiccube
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 copyright=$(sed -n 's/^copyright = "\(.*\)"/\1/p' Cargo.toml)
 terms=$(sed -n 's/^terms = "\(.*\)"/\1/p' Cargo.toml)
@@ -16,7 +16,7 @@ rust=$(rustc --version | cut -d ' ' -f 2)
 app=dist/RubicCube.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp target/release/rubiccube "$app/Contents/MacOS/RubicCube"
+cp -f "${CARGO_TARGET_DIR:-target}/release/rubiccube" "$app/Contents/MacOS/RubicCube"
 cp LICENSE "$app/Contents/Resources/"
 
 icons=$(mktemp -d)/RubicCube.iconset
