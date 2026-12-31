@@ -12,3 +12,11 @@ fastrand = "2"
 
 [lints]
 workspace = true
+
+[features]
+profiling = []
+
+[[example]]
+name = "engine_profile"
+test = true
+required-features = ["profiling"]

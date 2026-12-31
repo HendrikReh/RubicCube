@@ -28,3 +28,9 @@ pub use turn::{
     InvalidLayers, Layers, ParseTurnError, Turn, format_sequence, inverse_sequence, move_count,
     parse_sequence,
 };
+
+/// Opt-in measurements and bounded worker experiments for the local benchmark.
+#[cfg(feature = "profiling")]
+pub mod profiling {
+    pub use crate::solver::{Search, Stats};
+}

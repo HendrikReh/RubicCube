@@ -145,15 +145,7 @@ impl Solver {
         limits: Limits,
         cancel: &Cancellation,
     ) -> Result<Solution, SolveError> {
-        cancel.check()?;
-        let held = cube.orientation();
-        let mut solution = self.solve_normalized(&cube.normalized(), limits, cancel)?;
-        for turn in &mut solution.turns {
-            *turn = turn.rotated(&held);
-        }
-        solution.validate(cube)?;
-        cancel.check()?;
-        Ok(solution)
+        Search::new(self).solve(cube, limits, cancel)
     }
 
     /// Turns that take a solved cube to a uniformly random position.
@@ -162,20 +154,89 @@ impl Solver {
         rng: &mut fastrand::Rng,
         cancel: &Cancellation,
     ) -> Result<Vec<Turn>, SolveError> {
+        Search::new(self).random_scramble(rng, cancel)
+    }
+}
+
+#[cfg(feature = "profiling")]
+mod measurements;
+#[cfg(feature = "profiling")]
+pub use measurements::Stats;
+
+/// One caller's searches using shared immutable solver tables.
+pub struct Search<'a> {
+    solver: &'a Solver,
+    #[cfg(feature = "profiling")]
+    pub stats: Stats,
+    #[cfg(feature = "profiling")]
+    forward_only: bool,
+    #[cfg(feature = "profiling")]
+    started: Option<&'a std::sync::mpsc::Sender<()>>,
+}
+
+impl<'a> Search<'a> {
+    pub fn new(solver: &'a Solver) -> Self {
+        Self {
+            solver,
+            #[cfg(feature = "profiling")]
+            stats: Stats::default(),
+            #[cfg(feature = "profiling")]
+            forward_only: false,
+            #[cfg(feature = "profiling")]
+            started: None,
+        }
+    }
+
+    /// Execute [`Solver::solve`] and accumulate its measurements.
+    pub fn solve(
+        &mut self,
+        cube: &Cube,
+        limits: Limits,
+        cancel: &Cancellation,
+    ) -> Result<Solution, SolveError> {
+        cancel.check()?;
+        let held = cube.orientation();
+        let mut solution = self.solve_normalized(&cube.normalized(), limits, cancel)?;
+        for turn in &mut solution.turns {
+            *turn = turn.rotated(&held);
+        }
+        #[cfg(feature = "profiling")]
+        let start = Instant::now();
+        solution.validate(cube)?;
+        #[cfg(feature = "profiling")]
+        {
+            self.stats.validation += start.elapsed();
+        }
+        cancel.check()?;
+        Ok(solution)
+    }
+
+    /// Turns that take a solved cube to a uniformly random position.
+    pub fn random_scramble(
+        &mut self,
+        rng: &mut fastrand::Rng,
+        cancel: &Cancellation,
+    ) -> Result<Vec<Turn>, SolveError> {
         cancel.check()?;
         let position = CubieCube::random(rng);
         let limits = Limits { target: 21, time: Duration::from_millis(100) };
         let views = [(position, Rot::IDENTITY, false), (position.inverse(), Rot::IDENTITY, true)];
         let turns = inverse_sequence(&self.search(&views, limits, cancel)?);
+        #[cfg(feature = "profiling")]
+        let start = Instant::now();
         if CubieCube::from_cube(&Cube::from_sequence(&turns)) != position {
             return Err(SolveError::InvalidSolution);
+        }
+        #[cfg(feature = "profiling")]
+        {
+            self.stats.validation += start.elapsed();
         }
         cancel.check()?;
         Ok(turns)
     }
 
     fn solve_normalized(
-        &self,
+        &mut self,
         cube: &Cube,
         limits: Limits,
         cancel: &Cancellation,
@@ -196,22 +257,36 @@ impl Solver {
     }
 
     fn search(
-        &self,
+        &mut self,
         views: &[(CubieCube, Rot, bool)],
         limits: Limits,
         cancel: &Cancellation,
     ) -> Result<Vec<Turn>, SolveError> {
         cancel.check()?;
         let shared = Shared::new(limits, cancel);
+        let solver = self.solver;
         std::thread::scope(|scope| {
             for (position, by, inverted) in views {
+                #[cfg(feature = "profiling")]
+                if self.forward_only && *inverted {
+                    continue;
+                }
                 let shared = &shared;
+                #[cfg(feature = "profiling")]
+                let signal = self.started;
                 scope.spawn(move || {
-                    (self.worker_start)();
-                    Worker::new(self, shared, *position, *by, *inverted).run();
+                    (solver.worker_start)();
+                    #[cfg(feature = "profiling")]
+                    shared.measurements.start(shared.started.elapsed(), signal);
+                    let mut worker = Worker::new(solver, shared, *position, *by, *inverted);
+                    worker.run();
+                    #[cfg(feature = "profiling")]
+                    shared.measurements.finish(shared.started.elapsed(), worker.nodes);
                 });
             }
         });
+        #[cfg(feature = "profiling")]
+        self.stats.record(&shared, shared.started.elapsed());
         cancel.check()?;
         if shared.best.into_inner() == NO_SOLUTION {
             return Err(SolveError::Exhausted);
@@ -225,6 +300,8 @@ fn join<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
 }
 
 struct Shared {
+    #[cfg(feature = "profiling")]
+    measurements: measurements::Measurements,
     best: AtomicU8,
     stop: AtomicBool,
     turns: Mutex<Vec<Turn>>,
@@ -234,8 +311,16 @@ struct Shared {
 }
 
 impl Shared {
+    fn stop(&self) {
+        #[cfg(feature = "profiling")]
+        self.measurements.stop.get_or_init(|| self.started.elapsed());
+        self.stop.store(true, Relaxed);
+    }
+
     fn new(limits: Limits, cancel: &Cancellation) -> Self {
         Self {
+            #[cfg(feature = "profiling")]
+            measurements: measurements::Measurements::default(),
             best: AtomicU8::new(NO_SOLUTION),
             stop: AtomicBool::new(false),
             turns: Mutex::new(Vec::new()),
@@ -307,7 +392,7 @@ impl<'a> Worker<'a> {
             && self.shared.best.load(Relaxed) != NO_SOLUTION
             && self.shared.started.elapsed() >= self.shared.limits.time
         {
-            self.shared.stop.store(true, Relaxed);
+            self.shared.stop();
         }
         self.stopped()
     }
@@ -424,9 +509,11 @@ impl<'a> Worker<'a> {
         if self.inverted {
             *turns = inverse_sequence(&turns);
         }
+        #[cfg(feature = "profiling")]
+        self.shared.measurements.first.get_or_init(|| self.shared.started.elapsed());
         self.shared.best.store(len as u8, Relaxed);
         if len as u8 <= self.shared.limits.target {
-            self.shared.stop.store(true, Relaxed);
+            self.shared.stop();
         }
     }
 }
