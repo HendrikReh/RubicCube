@@ -5,7 +5,9 @@ cd "${0:A:h}/.."
 
 # The oldest system the app may ask for. Changing it needs a complete rebuild.
 export MACOSX_DEPLOYMENT_TARGET=13.0
-cargo build --locked --release -p rubiccube
+# Error messages in the program name source files. Leave out where yours are.
+cargo build --locked --release -p rubiccube \
+    --config "target.aarch64-apple-darwin.rustflags=['--remap-path-prefix=$HOME=~']"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 copyright=$(sed -n 's/^copyright = "\(.*\)"/\1/p' Cargo.toml)
 terms=$(sed -n 's/^terms = "\(.*\)"/\1/p' Cargo.toml)
@@ -19,6 +21,8 @@ app=dist/RubicCube.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp -f "${CARGO_TARGET_DIR:-target}/release/rubiccube" "$app/Contents/MacOS/RubicCube"
+# Cargo should have done this, but its tool does not start in every toolchain.
+strip "$app/Contents/MacOS/RubicCube"
 cp LICENSE THIRD_PARTY_NOTICES.txt "$app/Contents/Resources/"
 
 icons=$(mktemp -d)/RubicCube.iconset

@@ -63,6 +63,10 @@ class ReleaseTests(unittest.TestCase):
             self.binary.write_bytes(b"1.2.3 (abc1234) " + name)
             self.refused("development tools", release.check_app, self.app, "1.2.3", "abc1234")
 
+    def test_no_folders_of_this_mac(self):
+        self.binary.write_bytes(b"1.2.3 (abc1234) " + bytes(Path.home() / ".cargo/registry/src/lib.rs"))
+        self.refused("folders of this Mac", release.check_app, self.app, "1.2.3", "abc1234")
+
     def test_the_licences_must_be_inside(self):
         (self.root / "LICENSE").write_text("newer")
         self.refused("another LICENSE", release.check_app, self.app, "1.2.3", "abc1234")

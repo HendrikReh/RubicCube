@@ -36,7 +36,7 @@ scripts/release.py
 It stops if the checkout has changes, the commit lacks the tag or the changelog
 lacks the section. It builds with the Rust version named in `scripts/notices.py`,
 and checks that the app has the right version, commit, minimum macOS and licence
-texts and none of the development tools. Then it signs the app with the hardened
+texts, none of the development tools and no folder names of this Mac. Then it signs the app with the hardened
 runtime, sends it to Apple, waits for the result, attaches the ticket and packs
 the ZIP. At the end it unpacks that ZIP and checks it as Gatekeeper would.
 

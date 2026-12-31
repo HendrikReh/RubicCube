@@ -51,6 +51,8 @@ def check_app(app, version, commit):
     binary = (app / "Contents/MacOS/RubicCube").read_bytes()
     if any(name in binary for name in DEVELOPMENT):
         raise SystemExit("The app contains development tools")
+    if bytes(Path.home()) in binary:
+        raise SystemExit("The app names folders of this Mac")
     if commit.encode() not in binary or f"{commit} with changes".encode() in binary:
         raise SystemExit("The app was not built from this commit")
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.txt"):
