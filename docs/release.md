@@ -45,9 +45,10 @@ Open the unpacked app once before you publish it.
 
 ## Publish
 
-Push the commit and the tag, then create the GitHub release with both files.
-Pushing `pages` to `master` publishes the website. Its download link goes to the
-latest release, so create the release first.
+1. Push the tag.
+2. Create the GitHub release for it, with the ZIP and `SHA256SUMS`.
+3. Push `master`. If `pages` has changed, this publishes the website, whose
+   download link goes to the latest release.
 
 To check a download:
 
