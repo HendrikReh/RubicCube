@@ -15,10 +15,12 @@ MOVES = "R U F2 D' L B2 F U' "
 SCORE = 'press "Six spots"\nuntil idle\nturns 0.1 D U\' B F\' L R\' D U\'\nuntil idle\n'
 
 
-def steps(mode):
+def steps(mode, cycles=3):
     if mode == "startup":
         return START + "quit\n"
     script = START + 'press "Play"\nwait 4.5\nlog warm\n'
+    if mode == "idle":
+        return script + 'sleep 20\nlog idle\npress "Scores"\nlog interactive\nquit\n'
     if mode == "stop":
         return (script + "turns 0.12 " + MOVES * 10 + "\nuntil idle\nlog begin\n"
                 + "profile-search\nprofile-stop\nwait 0.7\n" * 30 + "log stop\nquit\n")
@@ -27,7 +29,7 @@ def steps(mode):
             + 'press "Scores"\npress "Play"\n' * 10 + 'log churn\n'
             + SCORE * 5 + 'log scores\n'
             + ('turns 0.12 ' + MOVES * 10 + '\nuntil idle 30\nlog manual\n'
-               + 'press "Layer by layer"\nuntil idle 90\nlog playback\n') * 3
+               + 'press "Layer by layer"\nuntil idle 90\nlog playback\n') * cycles
             + "sleep 5\nlog settle\nquit\n")
 
 
@@ -81,16 +83,17 @@ def validate_activity(mode, label, line, data):
         raise RuntimeError("expected 20 tab changes")
 
 
-def run(app, sampler, home, mode):
+def run(app, sampler, home, mode, cycles=3):
     script = home / "steps"
-    script.write_text(steps(mode))
+    commands = steps(mode, cycles)
+    script.write_text(commands)
     save = home / "fixture.json"
     env = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home),
                RUBIC_SCRIPT=str(script), RUBIC_SAVE=str(save), RUST_LOG="warn,rubiccube=info")
     env.pop("RUBIC_SCALE", None)
     log = home / "log"
     samples, segments, lines = [], [], []
-    expected = re.findall(r"^log (\w+)", steps(mode), re.M)
+    expected = re.findall(r"^log (\w+)", commands, re.M)
     with log.open("w") as out, log.open() as stream:
         start = time.monotonic()
         next_sample = start + 2
@@ -124,9 +127,9 @@ def run(app, sampler, home, mode):
                     if finished:
                         break
                     now = time.monotonic()
-                    if now - start > 360:
+                    if now - start > 360 + max(0, cycles - 3) * 90:
                         raise TimeoutError("script stalled")
-                    if mode == "trace" and expected and now >= next_sample:
+                    if mode in ("trace", "idle") and expected and now >= next_sample:
                         row = subprocess.check_output([sampler, str(child.pid)], text=True)
                         samples.append((time.monotonic(), *map(float, row.split())))
                         next_sample = now + 1
@@ -143,6 +146,7 @@ def run(app, sampler, home, mode):
         scores = fixture["scores"]["verified"]["six-spots"]["human"]
         if len(scores) != 5 or any(row["moves"] != 8 for row in scores):
             raise RuntimeError("expected five verified eight-turn scores")
+    if mode in ("trace", "idle"):
         idle = next(s for s in segments if s["label"] == "idle")
         if idle.get("cpu_pct", {}).get("n", 0) < 9:
             raise RuntimeError("insufficient idle samples")
@@ -154,14 +158,19 @@ def run(app, sampler, home, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["startup", "trace", "stop"])
+    parser.add_argument("mode", choices=["startup", "trace", "stop", "idle"])
     parser.add_argument("app", type=Path)
     parser.add_argument("--sampler", type=Path, default=Path("target/usage"))
+    parser.add_argument("--cycles", type=int, choices=range(1, 11),
+                        help="manual + playback pairs in trace mode (default 3)")
     args = parser.parse_args()
+    if args.cycles is not None and args.mode != "trace":
+        parser.error("--cycles applies to trace only")
     digest = None
     with tempfile.TemporaryDirectory() as scratch:
         for index in range(11 if args.mode == "startup" else 1):
-            segments = run(args.app.resolve(), args.sampler.resolve(), Path(scratch), args.mode)
+            segments = run(args.app.resolve(), args.sampler.resolve(), Path(scratch), args.mode,
+                           args.cycles or 3)
             if digest is None:
                 digest = hashlib.sha256(args.app.read_bytes()).hexdigest()
             print(json.dumps(dict(schema=1, mode=args.mode, sample=index, sha256=digest,

@@ -84,7 +84,8 @@ sleep sampler and idle power. Use a single 1280 × 820 logical window with a
 960 × 640 minimum and automatic vsync. Keep rendering through startup, user
 gestures, camera or layer motion, working jobs, playback and live clocks.
 After four seconds of startup and 400 ms of quiet, both focus states use
-reactive updates with a 500 ms wait. The script driver forces continuous
+reactive updates with a one-second fallback redraw. Window and user events
+wake the app immediately. The script driver forces continuous
 updates except during its explicit sleep command.
 
 [ScenePlugin](../crates/app/src/scene.rs) reserves the panel width in physical

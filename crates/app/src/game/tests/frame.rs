@@ -274,7 +274,7 @@ fn idle_window_wakes_for_motion_and_waits_before_sleeping_again() {
         assert_eq!(settings.focused_mode, expected);
         assert_eq!(settings.unfocused_mode, expected);
     };
-    let idle = UpdateMode::reactive_low_power(Duration::from_millis(500));
+    let idle = UpdateMode::reactive_low_power(Duration::from_secs(1));
     session.frame(3500);
     modes(&session, UpdateMode::Continuous);
     session.frame(1500);
@@ -286,4 +286,15 @@ fn idle_window_wakes_for_motion_and_waits_before_sleeping_again() {
     modes(&session, UpdateMode::Continuous);
     session.frame(1);
     modes(&session, idle);
+
+    session.act(pattern("six-spots"));
+    modes(&session, UpdateMode::Continuous);
+    session.settle();
+    session.frame(1100);
+    modes(&session, idle);
+    session.turns("D");
+    session.settle();
+    session.frame(1100);
+    assert!(session.get::<Game>().clock_runs());
+    modes(&session, UpdateMode::Continuous);
 }

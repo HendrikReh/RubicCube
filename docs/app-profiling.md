@@ -40,10 +40,15 @@ done
 for pair in m8-profile m9-current; do
     python3 scripts/profile_mac.py trace "target/$pair" > "target/$pair-trace.jsonl"
 done
+python3 scripts/profile_mac.py idle target/m9-current > target/idle.jsonl
 python3 scripts/profile_mac.py stop target/m9-current > target/stop.jsonl
+python3 scripts/profile_mac.py trace target/m9-current --cycles 10 > target/retention.jsonl
 ```
 
-Repeat trace in reverse order with new output names. Record hardware, toolchain,
+Repeat trace in reverse order with new output names. To reproduce the
+500 ms control, build the app at `943f561` in its own local worktree
+and run the current harness against that executable. Keep the 1 s build
+and control under different names. Record hardware, toolchain,
 revision, running workloads, load before and during the run, and executable
 hashes with results. Check process exit status and discard failed runs.
 
@@ -57,7 +62,12 @@ hashes with results. Check process exit status and discard failed runs.
   verified eight-turn Six spots scores. Three cycles each send the original
   [80 turns](performance.md#frame-and-stop-trace) and play a full layer-by-layer
   solution at Fast speed. A final five-second sleep checks retention. Startup,
-  warm-up, waking and switching to Fast have separate boundaries.
+  warm-up, waking and switching to Fast have separate boundaries. The optional
+  `--cycles` argument selects one to ten manual and playback pairs. Use ten
+  to distinguish initial cache growth from persistent growth.
+* **Idle** measures 20 seconds of low-power sleep, then checks another
+  Scores activation. Compare builds in both orders. The script checks
+  processing after waking. OS input responsiveness needs a window event.
 * **Stop** interrupts 30 real app searches after the same 80 turns. The
   driver requests Stop on the next command (nominally 50 ms), then waits
   700 ms before repeating. The clock starts in `Jobs::cancel`. It includes

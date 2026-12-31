@@ -34,6 +34,19 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mac.parse(["rubic-profile " + json.dumps(data)])
 
+    def test_idle_uses_real_sleep_and_rechecks_input(self):
+        script = mac.steps("idle")
+        self.assertIn('sleep 20\nlog idle\npress "Scores"\nlog interactive', script)
+        self.assertNotIn("turns", script)
+
+    def test_extended_trace_repeats_only_manual_and_playback(self):
+        for count in (1, 3, 10):
+            trace = mac.steps("trace", count)
+            self.assertEqual(trace.count("log manual"), count)
+            self.assertEqual(trace.count("log playback"), count)
+            self.assertEqual(trace.count("log scores"), 1)
+        self.assertEqual(mac.steps("trace"), mac.steps("trace", 3))
+
     def test_incomplete_workloads_fail(self):
         for label, line in [("manual", " moves 79 solved false"),
                             ("begin", " moves 80 solved true"), ("churn", "")]:

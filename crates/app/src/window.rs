@@ -68,7 +68,8 @@ fn save_power(
     let mode = if awake {
         UpdateMode::Continuous
     } else {
-        UpdateMode::reactive_low_power(Duration::from_millis(500))
+        // Window and user events still wake immediately. Only the fallback redraw waits.
+        UpdateMode::reactive_low_power(Duration::from_secs(1))
     };
     if settings.focused_mode != mode || settings.unfocused_mode != mode {
         settings.focused_mode = mode;
