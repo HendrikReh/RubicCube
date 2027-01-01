@@ -50,8 +50,8 @@ keyboard. The app checks that they fit together and then teaches you to solve
 that very cube: it shows a turn, you make it with your hands and press Done.
 Choose between one explained turn, a whole step or just a hint. If your cube
 ends up looking different, type the turns you made and it finds a new way.
-Your cubes are kept, so you can go on tomorrow. This part is new and is still
-being tried out with real cubes.
+Your cubes are kept, so you can go on tomorrow. This part is new. The first
+real cube has been solved with it.
 
 [![My Cube shows the next turn and says what it is for](pages/assets/my-cube-turn.webp)](https://hendrikreh.github.io/RubicCube/guide.html#my-cube)
 
