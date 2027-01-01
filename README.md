@@ -45,7 +45,7 @@ and checks it before playback. It may take longer to find a solution and
 doesn't guarantee the fewest moves. Choose **Layer by layer** for an explanation
 of each step. You can pause and step back and forth.
 
-**My Cube (preview).** Copy the stickers of a real cube with the mouse or the
+**My Cube.** Copy the stickers of a real cube with the mouse or the
 keyboard. The app checks that they fit together and then teaches you to solve
 that very cube: it shows a turn, you make it with your hands and press Done.
 Choose between one explained turn, a whole step or just a hint. If your cube

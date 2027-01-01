@@ -6,7 +6,7 @@
 
 The first release, and the first app to download.
 
-### My Cube (preview)
+### My Cube
 
 - My Cube is a new tab between Play and Learn. Copy the stickers of a real cube with the mouse or the keyboard, get help with stickers that cannot be right, and compare the result with your cube. ⌘ 5 opens it, and the other shortcuts stay as they were.
 - My Cube shows you how to solve your real cube. Teach me explains one turn at a time, Guide me a whole step, and Hint leaves the turns to you. Nothing counts before you press Done. You can pause at any time, look back, watch the rest first, follow a short way, or say that your cube looks different.
